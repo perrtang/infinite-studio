@@ -78,3 +78,18 @@ test("standalone rules file carries an explicit central-rules safety warning", a
   assert.match(readme, /retained only for migration review and must never be deployed/);
   assert.match(releaseGuide, /Never deploy that rule fragment/);
 });
+
+test("Pages deployment retains assets used by already-open production tabs", async () => {
+  const [pagesWorkflow, retentionScript, compatibilityBridge] = await Promise.all([
+    read("./.github/workflows/deploy-pages.yml"),
+    read("./scripts/retain-production-assets.mjs"),
+    read("./public/assets/drive-storage-CeBAXjhq.js"),
+  ]);
+
+  assert.match(pagesWorkflow, /Retain assets required by already-open production tabs/);
+  assert.match(pagesWorkflow, /node scripts\/retain-production-assets\.mjs/);
+  assert.match(retentionScript, /asset-compat-manifest\.json/);
+  assert.match(retentionScript, /maximumAssets = 240/);
+  assert.match(retentionScript, /url\.origin !== productionBase\.origin/);
+  assert.match(compatibilityBridge, /drive-storage-HF2I7cHO\.js/);
+});

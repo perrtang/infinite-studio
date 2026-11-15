@@ -19,6 +19,30 @@ test("file menu consolidates file, output, and management actions", () => {
   assert.match(main, /const \{ createPortableHtml \} = await loadPortableRuntime\(\)/);
 });
 
+test("Drive and file actions keep one primary entry point", () => {
+  const fileMenu = main.slice(main.indexOf("function FileMenu("), main.indexOf("function AccountMenu("));
+  const library = main.slice(main.indexOf("function DriveLibraryModal("), main.indexOf("function DriveSharingModal("));
+  const settings = main.slice(main.indexOf("function SettingsModal("), main.indexOf("function InterfaceThemeModal("));
+
+  assert.doesNotMatch(fileMenu, /<strong>更新至雲端<\/strong>|<strong>儲存<\/strong>/);
+  assert.match(fileMenu, /新增工作檔/);
+  assert.match(fileMenu, /我的工作檔…/);
+  assert.match(fileMenu, /開啟工作檔…/);
+  assert.match(fileMenu, /最近開啟…/);
+  assert.match(fileMenu, /另存雲端新檔…/);
+  assert.match(fileMenu, /下載本機副本…/);
+
+  assert.doesNotMatch(library, /自動更新至雲端/);
+  assert.doesNotMatch(library, />更新至雲端<|>中斷此分頁<|>從檔案開啟<|>下載 `\.studio` 備份<|>新增工作檔</);
+  assert.match(library, /以目前內容覆蓋雲端/);
+  assert.match(library, /前往儲存與同步設定/);
+
+  assert.match(settings, /自動更新至雲端/);
+  assert.match(settings, /連結 Google Drive/);
+  assert.match(settings, /中斷此分頁/);
+  assert.doesNotMatch(settings, />更新至雲端<|>我的工作檔<|>下載 `\.studio` 備份</);
+});
+
 test("file menu supports keyboard navigation, escape recovery, and disabled output items", () => {
   assert.match(main, /className=\{`topbar-button file-menu-trigger[\s\S]{0,180}aria-label="主選單"/);
   assert.match(main, /aria-label="主選單"\s*title="主選單"/);

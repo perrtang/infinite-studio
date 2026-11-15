@@ -4,6 +4,8 @@ Every stable release from v0.51.0 onward must include a version-matched public r
 
 ## Releases
 
+- [v0.56.87](./public/release-notes/v0.56.87.html) — consolidate file and Drive actions and retain assets required by older open tabs.
+
 - [v0.56.86](./public/release-notes/v0.56.86.html) — avoid duplicate shared-file authorization guidance.
 
 - [v0.56.85](./public/release-notes/v0.56.85.html) — distinguish local version loading errors and offer retry.

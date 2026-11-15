@@ -1995,7 +1995,6 @@ function FileMenu({
   onOpenFile,
   recentFiles = [],
   onOpenRecent,
-  onSave,
   onSaveAs,
   onSaveCloudCopy,
   boardName = "",
@@ -2011,8 +2010,6 @@ function FileMenu({
   onOpenAbout,
   guidesLocked = false,
   guideControlsDisabled = false,
-  saveTitle,
-  saveLabel = "儲存",
   collaborationCount = 0,
 }) {
   const [open, setOpen] = useState(false);
@@ -2167,9 +2164,6 @@ function FileMenu({
             </button>
             <button type="button" role="menuitem" ref={recentTriggerRef} aria-haspopup="menu" aria-expanded={recentExpanded} aria-controls={recentExpanded ? "recent-files-menu" : undefined} onKeyDown={(event) => { if (event.key === "ArrowLeft") { event.preventDefault(); setRecentExpanded(true); window.requestAnimationFrame(() => recentMenuRef.current?.querySelector('[role="menuitem"]')?.focus()); } }} onClick={() => { setRecentExpanded((value) => !value); setRecentError(""); }}>
               <History size={17} /><span><strong>最近開啟…</strong><small>這台裝置最近使用的工作檔</small></span><ChevronLeft size={15} />
-            </button>
-            <button type="button" role="menuitem" title={saveTitle} onClick={() => activate(onSave)}>
-              <Save size={17} /><span><strong>{saveLabel}</strong><small>{saveTitle}</small></span><kbd>{platformShortcutLabel("mod+s")}</kbd>
             </button>
             <button type="button" role="menuitem" aria-disabled={copyState === "saving"} onClick={() => {
               if (copyState === "saving") return;
@@ -6261,19 +6255,14 @@ function DriveLibraryModal({
   backupBusy,
   backupError,
   onBackupAndOpen,
-  onConnect,
-  onCreateLocal,
-  onDisconnect,
-  onDownloadBackup,
-  onOpenDeviceFile,
   onOpenLocal,
   onOpenFile,
+  onOpenStorageSettings,
+  onOverwriteRemote,
   onRecoverRemote,
   onRefresh,
   onRename,
-  onSave,
   onSaveCopy,
-  onSetAutoSync,
   onClose,
 }) {
   const search = useListSearch("drive-files");
@@ -6310,7 +6299,7 @@ function DriveLibraryModal({
           {primaryStorageTarget === "drive" ? <Cloud size={19} /> : primaryStorageTarget === "local" ? <HardDrive size={19} /> : <Info size={19} />}
           <div>
             <strong>{primaryStorageTarget === "drive" ? "主要儲存位置：Google Drive" : primaryStorageTarget === "local" ? "主要儲存位置：這台裝置" : "尚未選擇主要儲存位置"}</strong>
-            <small>{primaryStorageTarget === "drive" ? "更新至雲端只會上傳目前畫布；下載本機副本不會切換主要位置。" : "儲存會更新選定的 .studio 檔案；瀏覽器暫存只用於復原。"}</small>
+            <small>此清單只用於瀏覽、開啟與重新命名；儲存方式由主畫面與「儲存與同步」設定控制。</small>
           </div>
         </section>
         {!driveSession.conflict ? (
@@ -6329,28 +6318,13 @@ function DriveLibraryModal({
         {!driveSession.connected ? (
           <section className="drive-permission-intro">
             <div><ShieldCheck size={23} aria-hidden="true" /><span><strong>只存取由 Infinite Studio 建立或你授權的檔案</strong><small>Drive 授權和 PETFASHION 登入分開；不會讀取整個雲端硬碟，也不會因登入而自動上傳。</small></span></div>
-            {DRIVE_GRANT_BACKEND_ENABLED ? <div><Lock size={23} aria-hidden="true" /><span><strong>自動恢復連線</strong><small>Infinite Studio 會在伺服器加密保存 Drive 授權，讓登入後的新分頁可恢復連線。</small></span></div> : null}
-            <div><HardDrive size={23} aria-hidden="true" /><span><strong>優先更新本機安全副本</strong><small>若瀏覽器空間不足，Drive 仍會繼續同步並明確提示；也可隨時下載 `.studio` 備份。</small></span></div>
-            <button className="primary-button" type="button" onClick={onConnect} disabled={!configured || busy}>
-              {busy ? <RefreshCw size={17} className="is-spinning" /> : <Cloud size={17} />}
-              {configured ? (driveSettings.enabled ? "重新連結 Google Drive" : "連結 Google Drive") : "Google Drive 尚未設定"}
+            <button className="primary-button" type="button" onClick={onOpenStorageSettings}>
+              <Cloud size={17} />
+              {configured ? "前往儲存與同步設定" : "查看 Google Drive 設定"}
             </button>
           </section>
         ) : (
           <>
-            {!driveSession.conflict ? (
-              <div className="drive-toolbar">
-                <label className="drive-auto-sync-choice">
-                  <input type="checkbox" checked={driveSettings.autoSync} onChange={(event) => onSetAutoSync(event.target.checked)} />
-                  <span><strong>自動更新至雲端</strong><small>停止操作後上傳目前內容，不會載入雲端版本</small></span>
-                </label>
-                <div className="drive-toolbar-actions">
-                  <button className="secondary-button" type="button" onClick={onSaveCopy} disabled={busy}><Copy size={15} />另存雲端複本</button>
-                  <button className="primary-button" type="button" onClick={onSave} disabled={busy || quotaAssessment?.allowed === false}><CloudUpload size={16} />更新至雲端</button>
-                </div>
-              </div>
-            ) : null}
-
             {quotaAssessment?.level === "insufficient" ? (
               <p className="drive-inline-message is-error" role="alert"><AlertTriangle size={16} />Google Drive 空間不足，無法儲存目前約 {formatStorageSize(currentContentBytes)} 的檔案；目前畫面仍在，請確認本機備份狀態。</p>
             ) : quotaAssessment?.level === "low" ? (
@@ -6360,7 +6334,7 @@ function DriveLibraryModal({
             {driveSession.conflict ? (
               <section className="drive-conflict" role="alert">
                 <AlertTriangle size={20} aria-hidden="true" />
-                <div><strong>雲端與目前內容不同</strong><p>自動上傳已暫停，目前畫布沒有被取代。「更新至雲端」會上傳目前內容；載入雲端版本則會先備份目前畫布。</p></div>
+                <div><strong>雲端與目前內容不同</strong><p>自動上傳已暫停，目前畫布沒有被取代。你可以覆蓋雲端；載入雲端版本前會先備份目前畫布。</p></div>
                 <dl className="drive-conflict-comparison">
                   <div><dt>這台裝置</dt><dd><span>{`${conflictSummary.local.objectCount} 個物件`}</span><span>{`最後編輯 ${formatTime(conflictSummary.local.updatedAt)}`}</span></dd></div>
                   <div><dt>Google Drive</dt><dd><span>{formatStorageSize(conflictSummary.remote.size)}</span><span>{`最後編輯 ${formatTime(conflictSummary.remote.modifiedTime)}`}</span></dd></div>
@@ -6369,7 +6343,7 @@ function DriveLibraryModal({
                   <p className="drive-conflict-error" role="status"><strong>上次操作未完成：</strong>{driveSession.conflictActionError}</p>
                 ) : null}
                 <div className="drive-conflict-actions">
-                  <button className="primary-button" type="button" onClick={onSave} disabled={busy}><CloudUpload size={16} />更新至雲端</button>
+                  <button className="primary-button" type="button" onClick={onOverwriteRemote} disabled={busy}><CloudUpload size={16} />以目前內容覆蓋雲端</button>
                   <button className="quiet-button" type="button" onClick={onClose} disabled={busy}>稍後處理</button>
                 </div>
                 <div className="drive-conflict-secondary-actions">
@@ -6387,7 +6361,6 @@ function DriveLibraryModal({
 
             <div className="drive-footer-actions">
               <span><ShieldCheck size={15} />只使用 drive.file 最小權限</span>
-              <button className="quiet-button" type="button" onClick={onDisconnect} title="只中斷目前分頁，不影響 PETFASHION 登入"><CloudOff size={15} />中斷此分頁</button>
             </div>
           </>
         )}
@@ -6397,9 +6370,6 @@ function DriveLibraryModal({
           <strong>{`${listedItems.length} / ${libraryItems.length} 份工作檔`}</strong>
           <div className="drive-library-list-actions">
             <ListSearchToggle search={search} resultCount={listedItems.length} totalCount={libraryItems.length} label="搜尋我的工作檔" />
-            <button className="quiet-button" type="button" onClick={onOpenDeviceFile}><FileUp size={15} />從檔案開啟</button>
-            <button className="quiet-button" type="button" onClick={onDownloadBackup}><Download size={15} />下載 `.studio` 備份</button>
-            <button className="quiet-button" type="button" onClick={onCreateLocal}><Plus size={15} />新增工作檔</button>
           </div>
         </div>
         <ListSearchField search={search} placeholder="搜尋工作檔名稱、位置或同步狀態" />
@@ -6429,7 +6399,7 @@ function DriveLibraryModal({
         ) : libraryItems.length ? (
           <div className="modal-empty"><Search size={24} /><strong>找不到符合的工作檔</strong><p>搜尋條件會保留，可以調整或清除。</p><button className="text-button" type="button" onClick={() => search.setQuery("")}>清除搜尋</button></div>
         ) : (
-          <div className="modal-empty"><HardDrive size={25} /><strong>還沒有工作檔</strong><p>建立第一份本機工作檔；需要跨裝置時再連結 Google Drive。</p><button className="primary-button" type="button" onClick={onCreateLocal}><Plus size={15} />新增工作檔</button></div>
+          <div className="modal-empty"><HardDrive size={25} /><strong>還沒有工作檔</strong><p>請從右上主選單選擇「新增工作檔」；需要跨裝置時再於設定連結 Google Drive。</p></div>
         )}
       </div>
     </Modal>
@@ -6953,13 +6923,10 @@ function SettingsModal({
   onToggleGuides,
   onSetRulerUnit,
   onOpenShortcuts,
-  onOpenDriveLibrary,
   onOpenVersions,
-  onDownloadBackup,
   onSetStorageTarget,
   onSetAutoSave,
   onSetShowSaveStatus,
-  onSaveDrive,
   onSetDriveAutoSync,
   onClose,
 }) {
@@ -7177,7 +7144,6 @@ function SettingsModal({
                     <span>{formatStorageSize(driveCurrentContentBytes)}</span>
                   </div>
                   <div className="settings-account-links settings-drive-actions">
-                    <button className="primary-button" type="button" onClick={onSaveDrive} disabled={["syncing", "checking"].includes(driveSession.status)}><CloudUpload size={16} />更新至雲端</button>
                     <button className="quiet-button" type="button" onClick={onDisconnectDrive} title="只中斷目前分頁，不影響 PETFASHION 登入"><CloudOff size={15} />中斷此分頁</button>
                   </div>
                 </>
@@ -7198,8 +7164,6 @@ function SettingsModal({
                 );
               })()}
               <div className="settings-account-links settings-storage-file-actions">
-                <button className="secondary-button" type="button" onClick={onOpenDriveLibrary}><FolderOpen size={15} />我的工作檔</button>
-                <button className="quiet-button" type="button" onClick={onDownloadBackup}><Download size={15} />下載 `.studio` 備份</button>
                 {DRIVE_GRANT_BACKEND_ENABLED && accountSignedIn ? <button className="quiet-button" type="button" onClick={onRemoveDriveGrant} disabled={driveSession.busy}><CloudOff size={15} />移除自動連線授權</button> : null}
               </div>
               {DRIVE_GRANT_BACKEND_ENABLED && accountSignedIn ? <p className="settings-update-note">這只會移除伺服器保存的自動連線授權；新分頁需重新連結，已開啟分頁可能暫時仍可使用。要撤銷 Google 帳號授權，請至 Google 帳戶管理第三方連結。Drive 檔案不會刪除。</p> : null}
@@ -14870,8 +14834,6 @@ function App({ initialProtectedShare = null }) {
                   return opened ? true : "無法保護目前畫布；請在「我的工作檔」中儲存備份並開啟。";
                 } catch (error) { return `${describeLocalPersistenceError(error)} 目前畫布未受影響。`; }
               }}
-              onSave={cloudReadOnly ? () => setShowEditPermissionRequest(true) : savePreferredBoard}
-              saveLabel={currentPrimaryStorageTarget === "drive" ? "更新至雲端" : "儲存"}
               onSaveAs={() => saveBoardFile(true)}
               boardName={board.name}
               onSaveCloudCopy={(copyName) => cloudReadOnly ? (setShowEditPermissionRequest(true), false) : driveSavePromiseRef.current ? false : saveBoardToGoogleDrive({ asCopy: true, silent: true, copyName })}
@@ -14887,13 +14849,6 @@ function App({ initialProtectedShare = null }) {
               onOpenAbout={openAboutSettings}
               guidesLocked={Boolean(board.guidesLocked)}
               guideControlsDisabled={cloudReadOnly || sourceModeActive}
-              saveTitle={currentPrimaryStorageTarget === "drive"
-                ? "儲存到 Google Drive"
-                : currentPrimaryStorageTarget === "local"
-                  ? localFileBinding.status === "linked"
-                    ? `儲存到 ${localFileBinding.name || ".studio 檔案"}`
-                    : "選擇 .studio 儲存位置"
-                  : "選擇主要儲存位置"}
               collaborationCount={authReady && driveSharing.fileId
                 ? Math.max(1, driveSharing.members.length)
                 : authReady && peers.length ? peers.length + 1 : 0}
@@ -15466,16 +15421,10 @@ function App({ initialProtectedShare = null }) {
             setShowSettings(false);
             setShowShortcuts(true);
           }}
-          onOpenDriveLibrary={() => {
-            setShowSettings(false);
-            openGoogleDriveLibrary();
-          }}
           onOpenVersions={() => { setShowSettings(false); void openVersionModal(); }}
-          onDownloadBackup={() => saveBoardFile(true)}
           onSetStorageTarget={choosePrimaryStorageTarget}
           onSetAutoSave={setAutoSavePreference}
           onSetShowSaveStatus={setSaveStatusPreference}
-          onSaveDrive={() => saveBoardToGoogleDrive()}
           onSetDriveAutoSync={setDriveAutoSync}
           onClose={closeAccountSettings}
         />
@@ -15588,19 +15537,18 @@ function App({ initialProtectedShare = null }) {
               setBackupError(error?.name === "AbortError" ? "已取消備份；目前畫面保持不變。" : `${error?.message || "備份未完成"}；目前畫面保持不變。`);
             } finally { setBackupBusy(false); }
           }}
-          onConnect={connectGoogleDrive}
-          onCreateLocal={createLocalMoodboard}
-          onDisconnect={disconnectGoogleDrive}
-          onDownloadBackup={() => saveBoardFile(true)}
-          onOpenDeviceFile={openBoardFile}
           onOpenLocal={openLocalMoodboard}
           onOpenFile={openGoogleDriveFile}
+          onOpenStorageSettings={() => {
+            setShowDriveLibrary(false);
+            setSettingsInitialSection("storage");
+            setShowSettings(true);
+          }}
+          onOverwriteRemote={() => saveBoardToGoogleDrive()}
           onRecoverRemote={(file) => recoverGoogleDriveVersionAsCopy(file)}
           onRefresh={() => refreshGoogleDrive()}
           onRename={renameLibraryItem}
-          onSave={() => saveBoardToGoogleDrive()}
           onSaveCopy={() => saveBoardToGoogleDrive({ asCopy: true })}
-          onSetAutoSync={setDriveAutoSync}
           onClose={closeDriveLibrary}
         />
       ) : null}
@@ -15867,9 +15815,8 @@ function DriveRecoveryPreview() {
     primaryStorageTarget="drive" localBoards={[record]} syncJobs={[]} switchFailure=""
     pendingLocalOpen={{ id: record.id }} pendingDriveOpen={null} backupBusy={false} backupError={notice}
     onBackupAndOpen={() => setNotice("本機介面預覽，不會儲存或切換真正的工作檔。")}
-    onConnect={noop} onCreateLocal={noop} onDisconnect={noop} onDownloadBackup={noop} onOpenDeviceFile={noop}
-    onOpenLocal={noop} onOpenFile={noop} onRecoverRemote={noop} onRefresh={noop} onRename={noop}
-    onSave={noop} onSaveCopy={noop} onSetAutoSync={noop} onClose={noop} />;
+    onOpenLocal={noop} onOpenFile={noop} onOpenStorageSettings={noop} onOverwriteRemote={noop}
+    onRecoverRemote={noop} onRefresh={noop} onRename={noop} onSaveCopy={noop} onClose={noop} />;
 }
 
 const rootElement = document.getElementById("root");
