@@ -15027,7 +15027,7 @@ function App({ initialProtectedShare = null }) {
                 />
                 <div className="tool-divider" />
                 <div className="zoom-group">
-                  <IconButton label="縮小" onClick={() => { const rect = canvasRef.current.getBoundingClientRect(); zoomAround(rect.left + rect.width / 2, rect.top + rect.height / 2, view.zoom / 1.2); }}><Minus size={17} /></IconButton>
+                  <IconButton label="縮小" onClick={(event) => { if (event.detail > 0) event.currentTarget.blur(); const rect = canvasRef.current.getBoundingClientRect(); zoomAround(rect.left + rect.width / 2, rect.top + rect.height / 2, view.zoom / 1.2); }}><Minus size={17} /></IconButton>
                   <button
                     className="zoom-value"
                     type="button"
@@ -15038,7 +15038,7 @@ function App({ initialProtectedShare = null }) {
                   >
                     {Math.round(view.zoom * 100)}%
                   </button>
-                  <IconButton label="放大" onClick={() => { const rect = canvasRef.current.getBoundingClientRect(); zoomAround(rect.left + rect.width / 2, rect.top + rect.height / 2, view.zoom * 1.2); }}><Plus size={17} /></IconButton>
+                  <IconButton label="放大" onClick={(event) => { if (event.detail > 0) event.currentTarget.blur(); const rect = canvasRef.current.getBoundingClientRect(); zoomAround(rect.left + rect.width / 2, rect.top + rect.height / 2, view.zoom * 1.2); }}><Plus size={17} /></IconButton>
                 </div>
               </>
             )}
@@ -15048,7 +15048,14 @@ function App({ initialProtectedShare = null }) {
             ref={canvasRef}
             className={`canvas-viewport canvas-background-${canvasBackground.mode} ${dragActive ? "is-drag-active" : ""} ${sourceModeActive ? "is-source-mode" : ""} ${tool === "hand" || spaceDown ? "uses-hand" : ""} ${tool === "zoom-window" ? "uses-zoom-window" : ""} ${tool === "zoom-window" && altDown ? "uses-zoom-window-out" : ""} ${tool === "3d" ? "uses-3d" : ""} ${rotationGesture ? "is-rotating" : ""} ${micro3DGesture ? "is-3d-rotating" : ""} ${modifierDown ? "can-temporary-select" : ""} ${loadedTextFlow ? "is-text-flow-loaded" : ""}`}
             style={canvasGridStyle}
-            onPointerDownCapture={sourceModeActive ? undefined : onZoomWindowPointerDown}
+            onPointerDownCapture={sourceModeActive ? undefined : (event) => {
+              if (spaceDown && event.button === 0 && !event.shiftKey) {
+                event.stopPropagation();
+                startCanvasPan(event);
+                return;
+              }
+              onZoomWindowPointerDown(event);
+            }}
             onPointerDown={sourceModeActive ? undefined : onCanvasPointerDown}
             onDoubleClick={sourceModeActive ? undefined : onCanvasDoubleClick}
             onWheel={sourceModeActive ? undefined : onWheel}

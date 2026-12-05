@@ -10,7 +10,7 @@ test("Zoom Area is a one-shot tool beside Hand with an Option or Alt inverse", (
   assert.match(mainSource, /altDown \? <ZoomOut size=\{18\} \/> : <ZoomIn size=\{18\} \/>/);
   assert.match(mainSource, /zoomWindowZoomOut=\{altDown\}/);
   assert.match(mainSource, /<span>縮放視窗<\/span>[\s\S]*拖曳縮小區域[\s\S]*拖曳放大區域/);
-  assert.match(mainSource, /onPointerDownCapture=\{sourceModeActive \? undefined : onZoomWindowPointerDown\}/);
+  assert.match(mainSource, /onPointerDownCapture=\{sourceModeActive \? undefined : \(event\) => \{[\s\S]*?onZoomWindowPointerDown\(event\)/);
   assert.match(mainSource, /viewWorldRectInViewport\([\s\S]*padding: 36,[\s\S]*maxZoom: MAX_ZOOM/);
   assert.match(mainSource, /const zoomOut = pointerEvent\.altKey \|\| altDownRef\.current/);
   assert.match(mainSource, /announce\(zoomOut \? "已縮小框選區域。" : "已放大框選區域。"/);
@@ -21,6 +21,7 @@ test("Zoom Area is a one-shot tool beside Hand with an Option or Alt inverse", (
 });
 
 test("Zoom Window owns object drags while Space keeps temporary Hand priority", () => {
+  assert.match(mainSource, /if \(spaceDown && event\.button === 0 && !event\.shiftKey\) \{\s*event\.stopPropagation\(\);\s*startCanvasPan\(event\);\s*return;/);
   assert.match(mainSource, /if \(tool !== "zoom-window" \|\| spaceDown \|\| event\.button !== 0\) return/);
   assert.match(mainSource, /selectionEnabled=\{\(tool !== "hand" \|\| modifierDown\) && tool !== "zoom-window"\}/);
   assert.match(mainSource, /zoom-window-marquee/);
