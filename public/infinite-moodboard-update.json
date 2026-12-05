@@ -1,9 +1,9 @@
 {
   "product": "Infinite Studio",
   "channel": "stable",
-  "version": "0.56.87",
-  "releasedAt": "2026-11-16",
-  "summary": "統一檔案與 Google Drive 操作入口，並保留舊分頁需要的程式檔。",
-  "notesUrl": "release-notes/v0.56.87.html",
+  "version": "0.56.88",
+  "releasedAt": "2026-12-05",
+  "summary": "簡化主選單，加入語言切換與圖示提示，並將版本號移到 Logo 旁。",
+  "notesUrl": "release-notes/v0.56.88.html",
   "url": "https://infinite.petfashion.tw/"
 }

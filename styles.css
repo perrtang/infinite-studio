@@ -732,6 +732,14 @@ button:disabled {
 
 .brand-name { font-size: calc(16px + var(--ui-font-offset, 0px)); font-weight: 700; letter-spacing: .025em; line-height: 1; white-space: nowrap; }
 .brand-name span { font-weight: 500; letter-spacing: 0; }
+.topbar-app-version {
+  flex: none;
+  margin-inline-start: 8px;
+  color: var(--text-muted);
+  font-size: 10px;
+  line-height: 1;
+  white-space: nowrap;
+}
 
 .brand-mark {
   align-items: center;
@@ -1112,6 +1120,18 @@ button:disabled {
   min-width: 0;
 }
 
+#file-menu-popover .file-menu-section > button {
+  min-height: 36px;
+}
+
+#file-menu-popover .file-menu-section > button small:not(.file-menu-error) {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  #file-menu-popover .file-menu-section > button { min-height: 44px; }
+}
+
 .file-menu-recent { position: fixed; z-index: 161; display: flex; flex-direction: column; gap: 2px; max-height: calc(100vh - 80px); overflow: auto; padding: 6px; border: 1px solid var(--border-strong); border-radius: 9px; background: var(--modal-bg); box-shadow: 0 16px 40px rgb(0 0 0 / 0.34); }
 .file-menu-recent > .file-menu-recent-back { min-height: 36px; color: var(--text-muted); border-bottom: 1px solid var(--border); border-radius: 0; }
 .file-menu-recent > button { display: flex; align-items: center; gap: 10px; min-height: 44px; width: 100%; padding: 6px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
@@ -1357,19 +1377,6 @@ button:disabled {
   justify-content: center;
   min-height: 35px;
   min-width: 0;
-}
-
-html[lang="en"] .sidebar-tabs {
-  grid-template-columns: repeat(4, minmax(0, auto));
-}
-
-html[lang="en"] .sidebar-tabs button {
-  gap: 0;
-  padding-inline: 5px;
-}
-
-html[lang="en"] .sidebar-tabs button svg {
-  display: none;
 }
 
 .sidebar-tabs button.is-active {
@@ -1945,10 +1952,18 @@ html[lang="en"] .sidebar-tabs button svg {
   width: 34px;
 }
 
-.layer-main > .object-text-visual {
-  font-size: calc(8px + var(--ui-font-offset, 0px)) !important;
-  line-height: 1.15;
-  padding: 4px;
+.studio-icon-tooltip {
+  position: fixed;
+  z-index: 10000;
+  max-width: min(156px, 48vw);
+  padding: 6px 9px;
+  border: 1px solid var(--border, #666);
+  border-radius: 6px;
+  background: var(--surface-strong, #222);
+  color: var(--text, #fff);
+  font: 500 12px/1.4 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+  pointer-events: none;
 }
 
 .layer-main > .object-shape-visual {
@@ -1972,6 +1987,17 @@ html[lang="en"] .sidebar-tabs button svg {
 .layer-main > span:not(.layer-markers) {
   display: grid;
   min-width: 0;
+}
+
+.layer-main > .layer-type-icon {
+  align-self: center;
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 4px;
+  background: var(--surface-strong);
+  color: var(--text);
 }
 
 .layer-main strong,

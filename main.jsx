@@ -1600,6 +1600,64 @@ function platformShortcutLabel(shortcut) {
     .join(" + ");
 }
 
+function IconTooltips() {
+  const [tip, setTip] = useState(null);
+  useEffect(() => {
+    let hovered = null;
+    let focused = null;
+    let dismissed = null;
+    const findIcon = (target) => {
+      const markedIcon = target?.closest?.("[data-icon-tooltip]");
+      if (markedIcon) return markedIcon;
+      const control = target?.closest?.("button, a, [role='button'], [role='menuitem']");
+      if (!control?.querySelector("svg") || control.innerText?.trim()) return null;
+      return control.hasAttribute("aria-label") ? control : null;
+    };
+    const update = () => {
+      const control = hovered || focused;
+      if (!control?.isConnected || control === dismissed) return setTip(null);
+      const rect = control.getBoundingClientRect();
+      const below = rect.top < 48;
+      setTip({ label: control.getAttribute("data-icon-tooltip") ? translateInterfaceText(control.getAttribute("data-icon-tooltip")) : control.getAttribute("aria-label"), x: rect.left + rect.width / 2, y: below ? rect.bottom + 8 : rect.top - 8, below });
+    };
+    const over = (event) => {
+      if (event.pointerType === "touch") return;
+      const control = findIcon(event.target);
+      if (control === hovered) return;
+      hovered = control;
+      dismissed = null;
+      update();
+    };
+    const out = (event) => {
+      if (hovered && !hovered.contains(event.relatedTarget)) {
+        hovered = null;
+        update();
+      }
+    };
+    const focus = (event) => {
+      focused = event.target.matches?.(":focus-visible") ? findIcon(event.target) || event.target.querySelector?.("[data-icon-tooltip]") : null;
+      dismissed = null;
+      update();
+    };
+    const blur = () => { focused = null; update(); };
+    const hide = () => { dismissed = hovered || focused; setTip(null); };
+    const key = (event) => { if (event.key === "Escape") hide(); };
+    const listeners = { pointerover: over, pointerout: out, focusin: focus, focusout: blur, click: hide, keydown: key, scroll: hide };
+    for (const [name, listener] of Object.entries(listeners)) document.addEventListener(name, listener, true);
+    window.addEventListener("resize", hide);
+    return () => {
+      for (const [name, listener] of Object.entries(listeners)) document.removeEventListener(name, listener, true);
+      window.removeEventListener("resize", hide);
+    };
+  }, []);
+  if (!tip?.label) return null;
+  return createPortal(<div role="tooltip" className="studio-icon-tooltip" style={{
+    left: `clamp(min(84px, 25vw), ${tip.x}px, max(calc(100vw - 84px), 75vw))`,
+    top: tip.y,
+    transform: tip.below ? "translateX(-50%)" : "translate(-50%, -100%)",
+  }}>{tip.label}</div>, document.body);
+}
+
 function useListSearch(listId) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -1990,6 +2048,8 @@ function AccountAvatar({ user, size = 28 }) {
 }
 
 function FileMenu({
+  localePreference,
+  onSetLocale,
   onCreateLocal,
   onOpenLibrary,
   onOpenFile,
@@ -2013,6 +2073,8 @@ function FileMenu({
   collaborationCount = 0,
 }) {
   const [open, setOpen] = useState(false);
+  const [languageOpen, setLanguageOpen] = useState(false);
+  const languageTriggerRef = useRef(null);
   const [recentExpanded, setRecentExpanded] = useState(false);
   const [recentBusy, setRecentBusy] = useState("");
   const [copyState, setCopyState] = useState("");
@@ -2089,7 +2151,7 @@ function FileMenu({
     return () => { window.removeEventListener("resize", positionRecentMenu); menuRef.current?.removeEventListener("scroll", positionRecentMenu); };
   }, [open, recentExpanded]);
 
-  useEffect(() => { if (!open) { setRecentExpanded(false); setRecentError(""); setCreateState(""); } }, [open]);
+  useEffect(() => { if (!open) { setLanguageOpen(false); setRecentExpanded(false); setRecentError(""); setCreateState(""); } }, [open]);
 
   const activate = (callback) => {
     setOpen(false);
@@ -2100,7 +2162,7 @@ function FileMenu({
 
   const navigateMenu = (event) => {
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
-    const items = [...(menuRef.current?.querySelectorAll('[role="menuitem"]:not(:disabled)') || [])];
+    const items = [...(menuRef.current?.querySelectorAll('button:not(:disabled)') || [])];
     if (!items.length) return;
     event.preventDefault();
     const currentIndex = items.indexOf(document.activeElement);
@@ -2145,6 +2207,16 @@ function FileMenu({
           style={{ top: menuPosition.top, right: menuPosition.right, maxHeight: `calc(100vh - ${menuPosition.top + 8}px)` }}
           onKeyDown={navigateMenu}
         >
+          {languageOpen ? <div className="file-menu-section" aria-label="介面語言">
+            <button type="button" role="menuitem" ref={(element) => { if (element && !element.parentElement.contains(document.activeElement)) element.focus(); }} onClick={() => {
+              setLanguageOpen(false);
+              requestAnimationFrame(() => languageTriggerRef.current?.focus());
+            }}><ChevronLeft size={17} /><span><strong>返回主選單</strong></span></button>
+            {[{ id: "auto", label: "自動（依裝置時區）" }, ...INTERFACE_LOCALES].map(({ id, label }) => <button key={id} type="button" role="menuitemradio" aria-checked={localePreference === id} onClick={() => activate(() => onSetLocale(id))}>
+              {localePreference === id ? <Check size={17} aria-hidden="true" /> : <span aria-hidden="true" />}
+              <span><strong lang={id === "auto" ? undefined : id} data-l10n-ignore={id === "auto" ? undefined : ""}>{label}</strong></span>
+            </button>)}
+          </div> : <>
           <div className="file-menu-section" aria-label="檔案操作">
             <span className="file-menu-section-label">檔案</span>
             <button type="button" role="menuitem" disabled={createState === "creating"} onClick={async () => {
@@ -2154,7 +2226,7 @@ function FileMenu({
                 else setCreateState("error");
               } catch { setCreateState("error"); }
             }}>
-              <Plus size={17} /><span aria-live="polite"><strong>{createState === "creating" ? "正在建立工作檔…" : "新增工作檔"}</strong><small>{createState === "error" ? "無法建立；目前畫面未受影響，請確認儲存狀態後重試。" : "建立空白工作檔"}</small></span>
+              <Plus size={17} /><span aria-live="polite"><strong>{createState === "creating" ? "正在建立工作檔…" : "新增工作檔"}</strong><small className={createState === "error" ? "file-menu-error" : undefined}>{createState === "error" ? "無法建立；目前畫面未受影響，請確認儲存狀態後重試。" : "建立空白工作檔"}</small></span>
             </button>
             <button type="button" role="menuitem" onClick={() => activate(onOpenLibrary)}>
               <FolderOpen size={17} /><span><strong>我的工作檔…</strong><small>本機與 Google Drive 檔案</small></span>
@@ -2222,10 +2294,13 @@ function FileMenu({
             <button type="button" role="menuitem" onClick={() => activate(onOpenVersions)}>
               <History size={17} /><span><strong>版本紀錄</strong><small>查看與復原內容版本</small></span>
             </button>
+            <button type="button" role="menuitem" ref={languageTriggerRef} onClick={() => { setRecentExpanded(false); setLanguageOpen(true); }}>
+              <Languages size={17} /><span><strong>介面語言</strong></span><ChevronLeft size={15} aria-hidden="true" />
+            </button>
             <button type="button" role="menuitem" onClick={() => activate(onOpenAbout)}>
               <Info size={17} /><span><strong>關於 Infinite Studio</strong><small>版本與更新資訊</small></span>
             </button>
-          </div>
+          </div></>}
         </div>
       ) : null}
       {open && recentExpanded ? <div id="recent-files-menu" className="file-menu-recent" ref={recentMenuRef} style={{ left: recentPosition.left, top: recentPosition.top, width: recentPosition.width, maxHeight: `calc(100vh - ${recentPosition.top + 8}px)` }} role="menu" aria-label="最近開啟的工作檔" onKeyDown={(event) => {
@@ -3316,7 +3391,7 @@ function LayersPanel({
                     aria-pressed={selected}
                     title="點擊選取；Shift 連續選取；Command/Ctrl 個別加入；按住拖曳排序；Option/Alt + ↑/↓ 微調順序；連按兩下置中顯示"
                   >
-                    <MediaElement object={object} decorative />
+                    {isTextObject(object) ? <span className="layer-type-icon" data-icon-tooltip="文字" aria-hidden="true"><Type size={17} /></span> : <MediaElement object={object} decorative />}
                     <span>
                       <strong data-l10n-ignore>{object.layerName}</strong>
                       <small data-l10n-ignore>{`${isArtboardObject(object) ? `${object.name} · ${PAPER_PRESETS[object.paperPreset]?.label || "紙張"}` : object.annotationKind ? `${object.name} · ${object.annotationKind === "title" ? "標題" : "說明"}` : object.name}${groupName ? ` · ${groupName}` : ""}`}</small>
@@ -3791,17 +3866,17 @@ function LeftSidebar(props) {
     <aside className={`left-sidebar ${mobilePanel === "left" ? "is-mobile-open" : ""}`} aria-label="圖層、分群、素材與構圖">
       <div className="sidebar-heading">
         <div className="sidebar-tabs" role="tablist">
-          <button type="button" role="tab" aria-selected={leftTab === "layers"} className={leftTab === "layers" ? "is-active" : ""} onClick={() => setLeftTab("layers")}>
-            <Layers3 size={17} /> 圖層
+          <button type="button" role="tab" aria-label="圖層" aria-selected={leftTab === "layers"} className={leftTab === "layers" ? "is-active" : ""} onClick={() => setLeftTab("layers")}>
+            <Layers3 size={17} aria-hidden="true" />
           </button>
-          <button type="button" role="tab" aria-selected={leftTab === "filters"} className={leftTab === "filters" ? "is-active" : ""} onClick={() => setLeftTab("filters")}>
-            <Tags size={17} /> 分群
+          <button type="button" role="tab" aria-label="分群" aria-selected={leftTab === "filters"} className={leftTab === "filters" ? "is-active" : ""} onClick={() => setLeftTab("filters")}>
+            <Tags size={17} aria-hidden="true" />
           </button>
-          <button type="button" role="tab" aria-selected={leftTab === "sources"} className={leftTab === "sources" ? "is-active" : ""} onClick={() => setLeftTab("sources")}>
-            <ImageIcon size={17} /> 素材
+          <button type="button" role="tab" aria-label="素材" aria-selected={leftTab === "sources"} className={leftTab === "sources" ? "is-active" : ""} onClick={() => setLeftTab("sources")}>
+            <ImageIcon size={17} aria-hidden="true" />
           </button>
-          <button type="button" role="tab" aria-selected={leftTab === "captures"} className={leftTab === "captures" ? "is-active" : ""} onClick={() => setLeftTab("captures")}>
-            <Camera size={17} /> 構圖
+          <button type="button" role="tab" aria-label="構圖" aria-selected={leftTab === "captures"} className={leftTab === "captures" ? "is-active" : ""} onClick={() => setLeftTab("captures")}>
+            <Camera size={17} aria-hidden="true" />
           </button>
         </div>
         <IconButton className="mobile-close" label="關閉側欄" onClick={() => setMobilePanel(null)}><X size={18} /></IconButton>
@@ -6310,7 +6385,7 @@ function DriveLibraryModal({
               <small>{driveSession.message || quotaLabel}</small>
             </div>
             {driveSession.connected ? (
-              <button className="quiet-button" type="button" onClick={onRefresh} disabled={busy}><RefreshCw size={15} />重新整理</button>
+              <IconButton label="重新整理我的工作檔" onClick={onRefresh} disabled={busy}><RefreshCw size={15} /></IconButton>
             ) : null}
           </section>
         ) : null}
@@ -14773,6 +14848,7 @@ function App({ initialProtectedShare = null }) {
             <StudioBrandMark />
             <span className="brand-name" aria-hidden="true">INFINITE <span>studio</span></span>
           </div>
+          <span className="topbar-app-version" aria-label={`Infinite Studio 應用程式版本 ${APP_VERSION}`}>v{APP_VERSION}</span>
         </div>
 
         <label className="board-title-field">
@@ -14798,9 +14874,9 @@ function App({ initialProtectedShare = null }) {
           {toastContent && !toastDialogTarget ? toastContent : saveStatusText ? <span className={`topbar-save-status ${localSaveNeedsAttention || driveNeedsAttention ? "is-warning" : ""}`} title={[saveStatusText, currentPrimaryStorageTarget === "drive" ? driveSession.message : ""].filter(Boolean).join("；")} role="status" aria-live="polite">{saveStatusText}</span> : null}
           <button className={`topbar-save-button ${currentPrimaryStorageTarget === "drive" ? `is-${localSaveNeedsAttention && !driveSession.busy ? "warning" : drivePresentation.tone}` : localSaveNeedsAttention ? "is-warning" : ""}`} type="button" onClick={cloudReadOnly ? () => setShowEditPermissionRequest(true) : savePreferredBoard}
             disabled={sourceModeActive || driveSession.busy}
+            aria-label={cloudReadOnly ? "申請編輯權" : currentPrimaryStorageTarget === "drive" ? "更新至雲端" : "儲存"}
             title={cloudReadOnly ? "申請編輯權限" : currentPrimaryStorageTarget === "drive" ? `上傳目前畫布至 Google Drive；不會載入雲端內容。 ${driveSession.message || drivePresentation.label}${localSaveNeedsAttention ? ` ${saveState}。` : ""}` : topbarSaveState}>
             {currentPrimaryStorageTarget === "drive" ? (driveSession.busy ? <RefreshCw size={16} className="is-spinning" aria-hidden="true" /> : <DriveStatusIcon size={16} aria-hidden="true" />) : localSaveNeedsAttention ? <AlertTriangle size={16} aria-hidden="true" /> : <Save size={16} aria-hidden="true" />}
-            <span>{cloudReadOnly ? "申請編輯權" : currentPrimaryStorageTarget === "drive" ? "更新至雲端" : "儲存"}</span>
           </button>
           <IconButton
             label={sourceModeActive ? "回到畫布後復原 ⌘Z" : "復原 ⌘Z"}
@@ -14815,6 +14891,8 @@ function App({ initialProtectedShare = null }) {
           <AccountMenu user={authSession.user} signedIn={authReady} onCloseSettings={closeAccountSettings} onOpenSection={(section) => { setSettingsInitialSection(section); setShowSettings(true); }} />
           <div className="file-actions">
             <FileMenu
+              localePreference={interfaceLocalePreference}
+              onSetLocale={chooseLocale}
               onCreateLocal={createLocalMoodboard}
               onOpenLibrary={openGoogleDriveLibrary}
               onOpenFile={openBoardFile}
@@ -15200,7 +15278,6 @@ function App({ initialProtectedShare = null }) {
                 <span className="canvas-status-primary">{sourceModeActive ? `${sourceAssets.length} 個來源素材` : `${board.objects.length} 個物件`}</span>
                 {sourceModeActive && activeSourceAsset ? <span className="canvas-status-source" data-l10n-ignore>{activeSourceAsset.representative.originalFilename || activeSourceAsset.representative.name}</span> : null}
                 <span className="canvas-status-revision" title="目前工作檔內容版本">內容 r{board.revision}</span>
-                <span className="app-version" aria-label={`Infinite Studio 應用程式版本 ${APP_VERSION}`} title={`Infinite Studio ${APP_VERSION_LABEL}`}>{APP_VERSION_LABEL}</span>
               </div>
 
               {!sourceModeActive ? <div className="export-dock" role="toolbar" aria-label="匯出與合成輸出">
@@ -15834,4 +15911,4 @@ const currentUrl = new URL(window.location.href);
 const publicPreview = import.meta.env.DEV && currentUrl.searchParams.has("publicPreview");
 const incomingPublicShare = parseGoogleDriveMoodboardLink(currentUrl.href);
 const protectedShareToken = currentUrl.searchParams.get("lockedShare");
-moodboardRoot.render(import.meta.env.DEV && currentUrl.searchParams.has("recoveryPreview") ? <DriveRecoveryPreview /> : publicPreview ? <PublicSharedViewer preview /> : sharingPreviewMode ? <DriveSharingPreview initialMode={sharingPreviewMode} /> : protectedShareToken !== null ? <ProtectedShareGate token={protectedShareToken} /> : incomingPublicShare && currentUrl.searchParams.get("sharedEdit") !== "1" ? <PublicSharedViewer incoming={incomingPublicShare} /> : <App />);
+moodboardRoot.render(<><IconTooltips />{import.meta.env.DEV && currentUrl.searchParams.has("recoveryPreview") ? <DriveRecoveryPreview /> : publicPreview ? <PublicSharedViewer preview /> : sharingPreviewMode ? <DriveSharingPreview initialMode={sharingPreviewMode} /> : protectedShareToken !== null ? <ProtectedShareGate token={protectedShareToken} /> : incomingPublicShare && currentUrl.searchParams.get("sharedEdit") !== "1" ? <PublicSharedViewer incoming={incomingPublicShare} /> : <App />}</>);
