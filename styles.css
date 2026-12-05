@@ -752,6 +752,30 @@ button:disabled {
 }
 .brand-mark img { display: block; flex: 0 0 auto; max-width: none; width: 150%; }
 .moodboard-app[data-interface-mode="light"] .brand-mark img { filter: invert(1); }
+.brand-mark-preview img { width: 100%; max-width: 100%; }
+.brand-wordmark {
+  display: block;
+  position: relative;
+  width: 106px;
+  height: 25px;
+  overflow: hidden;
+  mix-blend-mode: screen;
+}
+.brand-wordmark img {
+  position: absolute;
+  width: 126px;
+  max-width: none;
+  left: -12px;
+  top: -10px;
+  filter: invert(1);
+}
+.brand-wordmark-studio { font-size: 13px; font-weight: 500; line-height: 1; }
+.startup-core #startup-title { flex-direction: row; align-items: center; gap: 10px; text-transform: none; }
+.startup-core #startup-title .brand-wordmark { width: 212px; height: 50px; }
+.startup-core #startup-title .brand-wordmark img { width: 252px; left: -24px; top: -20px; }
+.startup-core #startup-title .brand-wordmark-studio { font-size: 22px; letter-spacing: 0; margin: 0; color: var(--text); }
+.moodboard-app[data-interface-mode="light"] .brand-wordmark { mix-blend-mode: multiply; }
+.moodboard-app[data-interface-mode="light"] .brand-wordmark img { filter: none; }
 .moodboard-app[data-interface-mode="light"] { --canvas-default-text: #171717; }
 
 .topbar-primary,

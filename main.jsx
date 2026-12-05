@@ -7714,6 +7714,13 @@ function ExportDownloadModal({ downloads, canPickDirectory, isExporting, onExpor
   );
 }
 
+function StudioWordmark() {
+  return <>
+    <span className="brand-wordmark" aria-hidden="true"><img src={`${import.meta.env.BASE_URL}brand/infinite-wordmark.png`} alt="" /></span>
+    <span className="brand-wordmark-studio" aria-hidden="true">studio</span>
+  </>;
+}
+
 function StartupSequence({ onComplete }) {
   const skipButtonRef = useRef(null);
 
@@ -7752,8 +7759,7 @@ function StartupSequence({ onComplete }) {
 
       <div className="startup-core">
         <span className="startup-eyebrow">PETFASHION CREATIVE SYSTEM</span>
-        <span className="startup-emblem" aria-hidden="true">∞</span>
-        <h1 id="startup-title"><span>Infinite</span><span>Studio</span></h1>
+        <h1 id="startup-title" aria-label="Infinite Studio"><StudioWordmark /></h1>
         <div className="startup-progress" aria-hidden="true">
           {Array.from({ length: 8 }, (_, index) => <i key={index} />)}
         </div>
@@ -14845,8 +14851,7 @@ function App({ initialProtectedShare = null }) {
       <header className="app-topbar" aria-hidden={isBooting || focusMode || undefined} inert={isBooting || focusMode ? true : undefined}>
         <div className="topbar-primary">
           <div className="brand-block" role="img" aria-label="Infinite Studio" title="Infinite Studio｜PETFASHION 創意工具">
-            <StudioBrandMark />
-            <span className="brand-name" aria-hidden="true">INFINITE <span>studio</span></span>
+            <StudioWordmark />
           </div>
           <span className="topbar-app-version" aria-label={`Infinite Studio 應用程式版本 ${APP_VERSION}`}>v{APP_VERSION}</span>
         </div>

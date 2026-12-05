@@ -1,9 +1,9 @@
 {
   "product": "Infinite Studio",
   "channel": "stable",
-  "version": "0.56.88",
+  "version": "0.56.89",
   "releasedAt": "2026-12-05",
-  "summary": "簡化主選單，加入語言切換與圖示提示，並將版本號移到 Logo 旁。",
-  "notesUrl": "release-notes/v0.56.88.html",
+  "summary": "更新 Infinite studio 字標，支援深色與淺色介面。",
+  "notesUrl": "release-notes/v0.56.89.html",
   "url": "https://infinite.petfashion.tw/"
 }
