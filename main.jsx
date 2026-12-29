@@ -1602,6 +1602,15 @@ function platformShortcutLabel(shortcut) {
 
 function IconTooltips() {
   const [tip, setTip] = useState(null);
+  const tipRef = useRef(null);
+  useLayoutEffect(() => {
+    const popup = tipRef.current;
+    if (!popup || !tip) return;
+    const { width, height } = popup.getBoundingClientRect();
+    const below = tip.top < height + 16;
+    popup.style.left = Math.max(8, Math.min(tip.x - width / 2, innerWidth - width - 8)) + "px";
+    popup.style.top = Math.max(8, Math.min(below ? tip.bottom + 8 : tip.top - height - 8, innerHeight - height - 8)) + "px";
+  }, [tip]);
   useEffect(() => {
     let hovered = null;
     let focused = null;
@@ -1615,10 +1624,9 @@ function IconTooltips() {
     };
     const update = () => {
       const control = hovered || focused;
-      if (!control?.isConnected || control === dismissed) return setTip(null);
+      if (!control?.isConnected || control === dismissed || control.getAttribute("aria-expanded") === "true") return setTip(null);
       const rect = control.getBoundingClientRect();
-      const below = rect.top < 48;
-      setTip({ label: control.getAttribute("data-icon-tooltip") ? translateInterfaceText(control.getAttribute("data-icon-tooltip")) : control.getAttribute("aria-label"), x: rect.left + rect.width / 2, y: below ? rect.bottom + 8 : rect.top - 8, below });
+      setTip({ label: control.getAttribute("data-icon-tooltip") ? translateInterfaceText(control.getAttribute("data-icon-tooltip")) : control.getAttribute("aria-label"), x: rect.left + rect.width / 2, top: rect.top, bottom: rect.bottom });
     };
     const over = (event) => {
       if (event.pointerType === "touch") return;
@@ -1651,11 +1659,7 @@ function IconTooltips() {
     };
   }, []);
   if (!tip?.label) return null;
-  return createPortal(<div role="tooltip" className="studio-icon-tooltip" style={{
-    left: `clamp(min(84px, 25vw), ${tip.x}px, max(calc(100vw - 84px), 75vw))`,
-    top: tip.y,
-    transform: tip.below ? "translateX(-50%)" : "translate(-50%, -100%)",
-  }}>{tip.label}</div>, document.body);
+  return createPortal(<div role="tooltip" ref={tipRef} className="studio-icon-tooltip">{tip.label}</div>, document.body);
 }
 
 function useListSearch(listId) {
@@ -2053,23 +2057,16 @@ function FileMenu({
   onCreateLocal,
   onOpenLibrary,
   onOpenFile,
+  openingStage,
   recentFiles = [],
   onOpenRecent,
   onSaveAs,
   onSaveCloudCopy,
   boardName = "",
   onExportBrowser,
-  onExportObjects,
-  onOutputComposition,
-  canExportObjects,
-  canOutputComposition,
   onOpenCollaboration,
   onOpenAgent,
-  onToggleGuidesLocked,
   onOpenVersions,
-  onOpenAbout,
-  guidesLocked = false,
-  guideControlsDisabled = false,
   collaborationCount = 0,
 }) {
   const [open, setOpen] = useState(false);
@@ -2096,7 +2093,7 @@ function FileMenu({
     const positionMenu = () => {
       const trigger = triggerRef.current?.getBoundingClientRect();
       if (!trigger) return;
-      const width = Math.min(350, window.innerWidth - 16);
+      const width = Math.min(282, window.innerWidth - 16);
       setMenuPosition({ top: trigger.bottom + 7, right: Math.max(8, Math.min(window.innerWidth - trigger.right, window.innerWidth - width - 8)) });
     };
     positionMenu();
@@ -2116,7 +2113,10 @@ function FileMenu({
       if (event.key !== "Escape") return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (recentExpandedRef.current) {
+      if (menuRef.current?.querySelector('[role="menuitemradio"]')) {
+        setLanguageOpen(false);
+        requestAnimationFrame(() => languageTriggerRef.current?.focus());
+      } else if (recentExpandedRef.current) {
         setRecentExpanded(false);
         window.requestAnimationFrame(() => recentTriggerRef.current?.focus());
       } else {
@@ -2161,6 +2161,12 @@ function FileMenu({
   };
 
   const navigateMenu = (event) => {
+    if (languageOpen && event.key === "ArrowRight") {
+      event.preventDefault();
+      setLanguageOpen(false);
+      requestAnimationFrame(() => languageTriggerRef.current?.focus());
+      return;
+    }
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
     const items = [...(menuRef.current?.querySelectorAll('button:not(:disabled)') || [])];
     if (!items.length) return;
@@ -2231,7 +2237,7 @@ function FileMenu({
             <button type="button" role="menuitem" onClick={() => activate(onOpenLibrary)}>
               <FolderOpen size={17} /><span><strong>我的工作檔…</strong><small>本機與 Google Drive 檔案</small></span>
             </button>
-            <button type="button" role="menuitem" onClick={() => activate(onOpenFile)}>
+            <button type="button" role="menuitem" disabled={Boolean(openingStage)} onClick={() => activate(onOpenFile)}>
               <FileUp size={17} /><span><strong>開啟工作檔…</strong><small>支援 .studio 與舊版工作檔</small></span><kbd>{platformShortcutLabel("mod+o")}</kbd>
             </button>
             <button type="button" role="menuitem" ref={recentTriggerRef} aria-haspopup="menu" aria-expanded={recentExpanded} aria-controls={recentExpanded ? "recent-files-menu" : undefined} onKeyDown={(event) => { if (event.key === "ArrowLeft") { event.preventDefault(); setRecentExpanded(true); window.requestAnimationFrame(() => recentMenuRef.current?.querySelector('[role="menuitem"]')?.focus()); } }} onClick={() => { setRecentExpanded((value) => !value); setRecentError(""); }}>
@@ -2263,12 +2269,6 @@ function FileMenu({
             <button type="button" role="menuitem" onClick={() => activate(onExportBrowser)}>
               <FileCode2 size={17} /><span><strong>匯出瀏覽器版（HTML）</strong><small>唯讀，可離線開啟</small></span>
             </button>
-            <button type="button" role="menuitem" disabled={!canExportObjects} onClick={() => activate(onExportObjects)}>
-              <ImageDown size={17} /><span><strong>匯出選取素材…</strong><small>{canExportObjects ? "保留每個物件的原始內容" : "先選取至少 1 個物件"}</small></span>
-            </button>
-            <button type="button" role="menuitem" disabled={!canOutputComposition} onClick={() => activate(onOutputComposition)}>
-              <Images size={17} /><span><strong>輸出選取合成圖…</strong><small>{canOutputComposition ? "保留目前的位置、縮放與旋轉" : "先選取至少 1 個物件"}</small></span>
-            </button>
           </div>
           <div className="file-menu-section" aria-label="檔案管理">
             <span className="file-menu-section-label">管理</span>
@@ -2278,27 +2278,11 @@ function FileMenu({
             <button type="button" role="menuitem" onClick={() => activate(onOpenAgent)}>
               <Box size={17} /><span><strong>AI 連線</strong><small>連接本機 Codex 或 Claude</small></span>
             </button>
-            <button
-              type="button"
-              role="menuitem"
-              aria-label={guidesLocked ? "解除鎖定所有輔助導引線" : "鎖定所有輔助導引線"}
-              disabled={guideControlsDisabled}
-              onClick={() => activate(onToggleGuidesLocked)}
-            >
-              {guidesLocked ? <Unlock size={17} /> : <Lock size={17} />}
-              <span>
-                <strong>{guidesLocked ? "解除鎖定所有輔助導引線" : "鎖定所有輔助導引線"}</strong>
-                <small>{guideControlsDisabled ? "回到畫布後調整" : guidesLocked ? "允許新增、移動與刪除" : "防止新增、移動與刪除"}</small>
-              </span>
-            </button>
             <button type="button" role="menuitem" onClick={() => activate(onOpenVersions)}>
               <History size={17} /><span><strong>版本紀錄</strong><small>查看與復原內容版本</small></span>
             </button>
-            <button type="button" role="menuitem" ref={languageTriggerRef} onClick={() => { setRecentExpanded(false); setLanguageOpen(true); }}>
+            <button type="button" role="menuitem" ref={languageTriggerRef} onKeyDown={(event) => { if (event.key === "ArrowLeft") { event.preventDefault(); setRecentExpanded(false); setLanguageOpen(true); } }} onClick={() => { setRecentExpanded(false); setLanguageOpen(true); }}>
               <Languages size={17} /><span><strong>介面語言</strong></span><ChevronLeft size={15} aria-hidden="true" />
-            </button>
-            <button type="button" role="menuitem" onClick={() => activate(onOpenAbout)}>
-              <Info size={17} /><span><strong>關於 Infinite Studio</strong><small>版本與更新資訊</small></span>
             </button>
           </div></>}
         </div>
@@ -2863,7 +2847,6 @@ function InsertToolbar({ open, disabled = false, onToggle, onClose, onAddText, o
         {open ? (
           <div ref={menuRef} id="insert-tools-menu" className="insert-menu shape-menu" role="menu" aria-label="加入素材、形狀或 Grid" onKeyDown={onMenuKeyDown}>
             <button type="button" role="menuitem" onClick={() => activate(onImportText)}><FileUp size={17} /><span><strong>匯入文字文件</strong><small>TXT、Markdown、CSV、DOCX</small></span></button>
-            <button type="button" role="menuitem" onClick={() => activate(onChooseImage)}><ImagePlus size={17} /><span><strong>加入圖片</strong></span></button>
             <button type="button" role="menuitem" onClick={() => activate(onChooseVideo)}><Video size={17} /><span><strong>加入影片</strong></span></button>
             <button type="button" role="menuitem" onClick={() => activate(onAddGrid)}><LayoutGrid size={17} /><span><strong>建立 Grid</strong></span></button>
             <button type="button" role="menuitem" onClick={() => activate(onChooseSvg)}><FileUp size={17} /><span><strong>匯入 SVG</strong></span></button>
@@ -3025,8 +3008,6 @@ function LayersPanel({
   onUngroupGuideGroup,
   onToggleVisible,
   onSetSelectedVisibility,
-  onExportSelected,
-  onOutputSelected,
   onDeleteSelected,
   onUngroup,
   onDuplicateLayer,
@@ -3199,7 +3180,7 @@ function LayersPanel({
 
   return (
     <div className="panel-scroll layers-panel">
-      <div className="panel-list-toolbar">
+      {totalCount || search.open ? <div className="panel-list-toolbar">
         <span>{`${resultCount} / ${totalCount}`}</span>
         <ListSearchToggle
           search={search}
@@ -3208,7 +3189,7 @@ function LayersPanel({
           forceActive={layerTypeFilter !== "all"}
           label="搜尋或篩選圖層"
         />
-      </div>
+      </div> : null}
       <ListSearchField search={search} placeholder="搜尋圖層或物件">
         <div className="layer-type-filters" role="radiogroup" aria-label="依物件類型篩選圖層">
           {LAYER_TYPE_FILTERS.map(([value, label]) => (
@@ -3329,13 +3310,11 @@ function LayersPanel({
             </button>
           </div>
           <div className="object-layer-content" id={objectLayerContentId} hidden={!objectLayerExpanded}>
-            {selectedIds.length ? (
+            {selectedIds.length > 1 ? (
               <div className="layer-bulk-actions" role="toolbar" aria-label={`${selectedIds.length} 個選取物件批次操作`}>
                 <span><strong>{selectedIds.length}</strong> 個選取</span>
                 <IconButton label="顯示選取物件" onClick={() => onSetSelectedVisibility(true)} disabled={visibleSelected === selectedIds.length}><Eye size={15} /></IconButton>
                 <IconButton label="隱藏選取物件" onClick={() => onSetSelectedVisibility(false)} disabled={!visibleSelected}><EyeOff size={15} /></IconButton>
-                <IconButton label="批次匯出每個選取物件" onClick={onExportSelected}><Download size={15} /></IconButton>
-                <IconButton label="將選取物件輸出為一張合成圖" onClick={onOutputSelected}><ImageDown size={15} /></IconButton>
                 <IconButton className="danger-icon-button" label="批次刪除選取物件" onClick={onDeleteSelected}><Trash2 size={15} /></IconButton>
               </div>
             ) : null}
@@ -3394,7 +3373,7 @@ function LayersPanel({
                     {isTextObject(object) ? <span className="layer-type-icon" data-icon-tooltip="文字" aria-hidden="true"><Type size={17} /></span> : <MediaElement object={object} decorative />}
                     <span>
                       <strong data-l10n-ignore>{object.layerName}</strong>
-                      <small data-l10n-ignore>{`${isArtboardObject(object) ? `${object.name} · ${PAPER_PRESETS[object.paperPreset]?.label || "紙張"}` : object.annotationKind ? `${object.name} · ${object.annotationKind === "title" ? "標題" : "說明"}` : object.name}${groupName ? ` · ${groupName}` : ""}`}</small>
+                      {object.name !== object.layerName || isArtboardObject(object) || object.annotationKind || groupName ? <small data-l10n-ignore>{`${isArtboardObject(object) ? `${object.name} · ${PAPER_PRESETS[object.paperPreset]?.label || "紙張"}` : object.annotationKind ? `${object.name} · ${object.annotationKind === "title" ? "標題" : "說明"}` : object.name}${groupName ? ` · ${groupName}` : ""}`}</small> : null}
                     </span>
                     {object.markers.length ? (
                       <span className="layer-markers" aria-label={`${object.markers.length} 個標記`}>
@@ -3433,7 +3412,7 @@ function LayersPanel({
               <div className="panel-empty">
                 <Layers3 size={24} />
                 <strong>{board.objects.length ? "找不到符合的圖層" : "還沒有圖層"}</strong>
-                <p>{board.objects.length ? "保留搜尋內容，調整關鍵字或清除搜尋。" : "加入文字、形狀或素材後，每個物件會自動建立自己的圖層。"}</p>
+                <p>{board.objects.length ? "保留搜尋內容，調整關鍵字或清除搜尋。" : "新增的物件會依序列在這裡。"}</p>
                 {query ? <button type="button" className="text-button" onClick={() => search.setQuery("")}>清除搜尋</button> : null}
               </div>
             )}
@@ -3865,26 +3844,38 @@ function LeftSidebar(props) {
   return (
     <aside className={`left-sidebar ${mobilePanel === "left" ? "is-mobile-open" : ""}`} aria-label="圖層、分群、素材與構圖">
       <div className="sidebar-heading">
-        <div className="sidebar-tabs" role="tablist">
-          <button type="button" role="tab" aria-label="圖層" aria-selected={leftTab === "layers"} className={leftTab === "layers" ? "is-active" : ""} onClick={() => setLeftTab("layers")}>
-            <Layers3 size={17} aria-hidden="true" />
-          </button>
-          <button type="button" role="tab" aria-label="分群" aria-selected={leftTab === "filters"} className={leftTab === "filters" ? "is-active" : ""} onClick={() => setLeftTab("filters")}>
-            <Tags size={17} aria-hidden="true" />
-          </button>
-          <button type="button" role="tab" aria-label="素材" aria-selected={leftTab === "sources"} className={leftTab === "sources" ? "is-active" : ""} onClick={() => setLeftTab("sources")}>
-            <ImageIcon size={17} aria-hidden="true" />
-          </button>
-          <button type="button" role="tab" aria-label="構圖" aria-selected={leftTab === "captures"} className={leftTab === "captures" ? "is-active" : ""} onClick={() => setLeftTab("captures")}>
-            <Camera size={17} aria-hidden="true" />
-          </button>
+        <div className="sidebar-tabs" role="tablist" aria-label="工作區面板" onKeyDown={(event) => {
+          const tabs = [...event.currentTarget.querySelectorAll('[role="tab"]')];
+          const index = tabs.indexOf(event.target);
+          if (index < 0 || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+          event.preventDefault();
+          event.stopPropagation();
+          const target = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1
+            : (index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+          tabs[target].focus();
+          tabs[target].click();
+        }}>
+          {[
+            ["layers", "圖層", Layers3],
+            ["filters", "分群", Tags],
+            ["sources", "素材", ImageIcon],
+            ["captures", "構圖", Camera],
+          ].map(([id, label, Icon]) => (
+            <button key={id} type="button" role="tab" id={`sidebar-tab-${id}`} aria-label={label}
+              aria-controls="sidebar-panel" aria-selected={leftTab === id} tabIndex={leftTab === id ? 0 : -1}
+              className={leftTab === id ? "is-active" : ""} onClick={() => setLeftTab(id)}>
+              <Icon size={18} aria-hidden="true" />
+            </button>
+          ))}
         </div>
         <IconButton className="mobile-close" label="關閉側欄" onClick={() => setMobilePanel(null)}><X size={18} /></IconButton>
       </div>
-      {leftTab === "layers" ? <LayersPanel {...props} /> : null}
-      {leftTab === "filters" ? <FiltersPanel {...props} /> : null}
-      {leftTab === "sources" ? <SourcesPanel {...props} /> : null}
-      {leftTab === "captures" ? <CapturesPanel {...props} /> : null}
+      <div id="sidebar-panel" role="tabpanel" aria-labelledby={`sidebar-tab-${leftTab}`}>
+        {leftTab === "layers" ? <LayersPanel {...props} /> : null}
+        {leftTab === "filters" ? <FiltersPanel {...props} /> : null}
+        {leftTab === "sources" ? <SourcesPanel {...props} /> : null}
+        {leftTab === "captures" ? <CapturesPanel {...props} /> : null}
+      </div>
     </aside>
   );
 }
@@ -4152,7 +4143,6 @@ function Inspector({
   onFitArtboard,
   onResizeArtboardPreset,
   selectionGrouped,
-  onToggleGroup,
   objectColorSets,
   onSelectObjectColorSet,
   onAddObjectColor,
@@ -4206,7 +4196,7 @@ function Inspector({
     <aside className={`inspector ${mobilePanel === "right" ? "is-mobile-open" : ""}`} aria-label="物件屬性">
       <div className="inspector-heading">
         <div>
-          <span>Inspector</span>
+          <span>物件屬性</span>
           <strong>{selected.length ? `${selected.length} 個已選取` : "尚未選取"}</strong>
         </div>
         <IconButton className="mobile-close" label="關閉屬性" onClick={() => setMobilePanel(null)}><X size={18} /></IconButton>
@@ -4218,20 +4208,20 @@ function Inspector({
         {!selected.length ? (
           <div className="inspector-empty">
             <SlidersHorizontal size={27} />
-            <strong>選取一個物件開始編輯</strong>
-            <p>選取工具可操作物件；空白處拖曳可框選，按住 Space 可暫時平移畫布，雙擊第二下按住拖曳也可平移。平移工具中按住 Shift 可暫時選取。</p>
-            <dl>
-              <div><dt>物件</dt><dd>{board.objects.length}</dd></div>
-              <div><dt>標記</dt><dd>{board.objects.reduce((total, item) => total + item.markers.length, 0)}</dd></div>
-              <div><dt>版本</dt><dd>r{board.revision}</dd></div>
+            <strong>選取物件以編輯屬性</strong>
+            <p>點一下物件，或在空白處拖曳框選。</p>
+            <dl className="canvas-hints">
+              <div><dt>暫時平移畫布</dt><dd><kbd>Space</kbd></dd></div>
+              <div><dt>選取工具</dt><dd><kbd>Shift V</kbd></dd></div>
+              <div><dt>平移工具</dt><dd><kbd>Shift H</kbd></dd></div>
             </dl>
           </div>
         ) : null}
 
         {object ? (
           <>
-            <section className="inspector-section">
-              <h3>命名</h3>
+            <section className="inspector-section name-fields">
+              <h3 className="sr-only">命名</h3>
               <label>
                 <span>物件名稱</span>
                 <input value={object.name} onChange={(event) => onUpdateObject(object.id, { name: event.target.value })} />
@@ -4575,9 +4565,6 @@ function Inspector({
                 <span className="semantic-object-badge">{selectionGrouped ? "群組" : "多選"}</span>
               </div>
               <p className="section-helper">外框就是目前操作邊界；{selectionGrouped ? "一般點選會選取整組，按住 ⌘／Ctrl 可穿透選取成員。" : "建立群組後可維持共同選取，成員仍保留各自圖層。"}</p>
-              <button className="secondary-button full-width" type="button" onClick={onToggleGroup}>
-                <Layers3 size={15} /> {selectionGrouped ? "解散群組" : "建立群組"}
-              </button>
             </section>
             <section className="inspector-section group-transform-section">
               <h3>共同變形</h3>
@@ -5561,11 +5548,13 @@ function useModalFocus() {
 
 function Modal({ title, description, onClose, children, wide = false, dialogRole = "dialog", busy = false, className = "" }) {
   const dialogRef = useModalFocus();
+  const headingId = useId();
+  const descriptionId = useId();
   return (
     <div className="modal-backdrop" role="presentation" onPointerDown={(event) => !busy && event.target === event.currentTarget && onClose()}>
-      <section ref={dialogRef} tabIndex={-1} className={`modal ${wide ? "is-wide" : ""} ${className}`} role={dialogRole} aria-modal="true" aria-label={title}>
+      <section ref={dialogRef} tabIndex={-1} className={`modal ${wide ? "is-wide" : ""} ${className}`} role={dialogRole} aria-modal="true" aria-labelledby={headingId} aria-describedby={description ? descriptionId : undefined}>
         <header>
-          <div><h2>{title}</h2>{description ? <p>{description}</p> : null}</div>
+          <div><h2 id={headingId}>{title}</h2>{description ? <p id={descriptionId}>{description}</p> : null}</div>
           <IconButton label="關閉" onClick={onClose} disabled={busy}><X size={19} /></IconButton>
         </header>
         <div className="modal-body">{children}</div>
@@ -5815,7 +5804,7 @@ function AuthGate({
             </button>
           ))}
         </div>
-        <div className="auth-gate-brand" aria-hidden="true"><span>∞</span><strong>Infinite Studio</strong></div>
+        <div className="auth-gate-brand" aria-hidden="true"><StudioWordmark /></div>
         <div className="auth-gate-heading">
           <span className="auth-gate-kicker">PETFASHION FREE CREATIVE TOOL</span>
           <h1 id="auth-gate-title">{featureCopy.title}</h1>
@@ -6175,6 +6164,7 @@ function driveStatusPresentation(driveSession) {
 function libraryItemPresentation(item) {
   const presentations = {
     synced: { label: "本機與 Drive 已同步", tone: "success" },
+    unverified: { label: "同步狀態尚未確認", tone: "warning" },
     "needs-review": { label: "雲端與目前內容不同", tone: "warning" },
     "local-changed": { label: "本機有尚未同步的變更", tone: "warning" },
     linked: { label: "已連結 Drive", tone: "success" },
@@ -6265,15 +6255,15 @@ function LocalFileAutosaveModal({ binding, supported, onChoose, onDownload, onCl
     <Modal
       title={supported ? "選擇本機自動儲存檔案" : "這個瀏覽器無法持續寫入檔案"}
       description={supported
-        ? "基於瀏覽器安全限制，必須由你點一下按鈕，才會開啟 Finder／檔案視窗。選定後，後續變更會自動寫入該 .studio 檔案。"
-        : "目前仍會自動保存在這個瀏覽器，並可下載 .studio 備份；瀏覽器不會假裝已寫入 Finder／檔案。"}
+        ? "選擇 .studio 檔案後，後續變更會自動寫入該檔案。"
+        : "這個瀏覽器無法直接寫入指定檔案。你可以下載 .studio 備份。"}
       onClose={onClose}
     >
       <div className={`local-file-location-summary ${hasError ? "is-error" : ""}`}>
         <HardDrive size={20} />
         <span>
           <strong>{needsPermission && binding.name ? `重新授權「${binding.name}」` : supported ? "指定可編輯的 .studio 檔案" : "瀏覽器本機復原副本"}</strong>
-          <small>無論選擇哪一種方式，Infinite Studio 都會先保留瀏覽器內的復原副本。</small>
+          <small>若只存在瀏覽器，清除網站資料可能會失去本機內容。</small>
         </span>
       </div>
       <div className="feature-dialog-actions">
@@ -6293,6 +6283,7 @@ function LocalFileAutosaveModal({ binding, supported, onChoose, onDownload, onCl
 }
 
 function DriveSaveConfirmation({ target, busy, status, onConfirm, onResolve, onClose }) {
+  const backup = target.feedback?.action === "backup";
   const feedback = target.feedback;
   const needsResolution = feedback && feedback.action !== "retry";
   const settlingFailure = busy && !["checking", "syncing"].includes(status);
@@ -6309,7 +6300,7 @@ function DriveSaveConfirmation({ target, busy, status, onConfirm, onResolve, onC
       </div> : null}
       <div className="drive-save-confirmation-actions">
         <button className="secondary-button" type="button" data-modal-initial-focus disabled={busy} onClick={onClose}>取消</button>
-        <button className="primary-button" type="button" disabled={busy} onClick={needsResolution ? onResolve : onConfirm}>{busy ? <RefreshCw size={16} className="is-spinning" /> : <CloudUpload size={16} />}{busy ? "更新中…" : needsResolution ? (feedback.action === "backup" ? "前往下載本機備份" : feedback.action === "reconnect" ? "前往重新連結" : "檢查雲端狀態") : feedback ? "再次以目前內容更新" : "以目前內容更新"}</button>
+        <button className="primary-button" type="button" disabled={busy} onClick={needsResolution ? onResolve : onConfirm}>{busy ? <RefreshCw size={16} className="is-spinning" /> : backup ? <Download size={16} /> : <CloudUpload size={16} />}{busy ? "更新中…" : needsResolution ? (backup ? "下載本機備份" : feedback.action === "reconnect" ? "前往重新連結" : "檢查雲端狀態") : feedback ? "再次以目前內容更新" : "以目前內容更新"}</button>
       </div>
     </div>
   </Modal>;
@@ -6332,6 +6323,7 @@ function DriveLibraryModal({
   onBackupAndOpen,
   onOpenLocal,
   onOpenFile,
+  onOpenDriveCopy,
   onOpenStorageSettings,
   onOverwriteRemote,
   onRecoverRemote,
@@ -6341,6 +6333,22 @@ function DriveLibraryModal({
   onClose,
 }) {
   const search = useListSearch("drive-files");
+  const [opening, setOpening] = useState(null);
+  const [openFailure, setOpenFailure] = useState(null);
+  const openInStudio = async (item, asCopy = false) => {
+    if (opening || busy || backupBusy || renameBusy) return;
+    setOpenFailure(null);
+    setOpening({ key: item.key, asCopy });
+    try {
+      if (asCopy) await onOpenDriveCopy(item.remote);
+      else if (item.local) await onOpenLocal(item.local);
+      else if (item.remote) await onOpenFile(item.remote);
+    } catch (error) {
+      setOpenFailure({ key: item.key, message: error?.message || "開啟失敗，請重試。" });
+    } finally {
+      setOpening(null);
+    }
+  };
   const [renameKey, setRenameKey] = useState("");
   const [renameValue, setRenameValue] = useState("");
   const [renameBusy, setRenameBusy] = useState(false);
@@ -6368,37 +6376,26 @@ function DriveLibraryModal({
       : "連結後會在儲存前檢查可用空間。";
 
   return (
-    <Modal title="我的工作檔" description="在同一個檔案庫開啟這台裝置與 Infinite Studio 可存取的 Drive 檔案。" onClose={onClose} wide>
+    <Modal title="我的工作檔" description={primaryStorageTarget === "drive" ? "主要儲存位置：Google Drive" : primaryStorageTarget === "local" ? "主要儲存位置：這台裝置" : "尚未選擇主要儲存位置"} onClose={onClose} wide>
       <div className="drive-library">
-        <section className="library-primary-location" aria-label="目前主要儲存位置">
-          {primaryStorageTarget === "drive" ? <Cloud size={19} /> : primaryStorageTarget === "local" ? <HardDrive size={19} /> : <Info size={19} />}
-          <div>
-            <strong>{primaryStorageTarget === "drive" ? "主要儲存位置：Google Drive" : primaryStorageTarget === "local" ? "主要儲存位置：這台裝置" : "尚未選擇主要儲存位置"}</strong>
-            <small>此清單只用於瀏覽、開啟與重新命名；儲存方式由主畫面與「儲存與同步」設定控制。</small>
-          </div>
-        </section>
         {!driveSession.conflict ? (
           <section className={`drive-status-panel is-${status.tone}`} aria-live="polite">
             <span className="drive-status-icon" aria-hidden="true"><StatusIcon size={22} className={busy ? "is-spinning" : ""} /></span>
             <div>
               <strong>{status.label}</strong>
-              <small>{driveSession.message || quotaLabel}</small>
+              {driveSession.message || driveSession.connected ? <small>{driveSession.message || quotaLabel}</small> : null}
             </div>
             {driveSession.connected ? (
-              <IconButton label="重新整理我的工作檔" onClick={onRefresh} disabled={busy}><RefreshCw size={15} /></IconButton>
-            ) : null}
+              <IconButton label="重新整理我的工作檔" onClick={onRefresh} disabled={busy || backupBusy || Boolean(opening)}><RefreshCw size={16} /></IconButton>
+            ) : (
+              <button className="secondary-button" type="button" onClick={onOpenStorageSettings} disabled={busy || Boolean(opening) || backupBusy}>
+                {configured ? "前往儲存與同步設定" : "查看 Google Drive 設定"}
+              </button>
+            )}
           </section>
         ) : null}
 
-        {!driveSession.connected ? (
-          <section className="drive-permission-intro">
-            <div><ShieldCheck size={23} aria-hidden="true" /><span><strong>只存取由 Infinite Studio 建立或你授權的檔案</strong><small>Drive 授權和 PETFASHION 登入分開；不會讀取整個雲端硬碟，也不會因登入而自動上傳。</small></span></div>
-            <button className="primary-button" type="button" onClick={onOpenStorageSettings}>
-              <Cloud size={17} />
-              {configured ? "前往儲存與同步設定" : "查看 Google Drive 設定"}
-            </button>
-          </section>
-        ) : (
+        {driveSession.connected ? (
           <>
             {quotaAssessment?.level === "insufficient" ? (
               <p className="drive-inline-message is-error" role="alert"><AlertTriangle size={16} />Google Drive 空間不足，無法儲存目前約 {formatStorageSize(currentContentBytes)} 的檔案；目前畫面仍在，請確認本機備份狀態。</p>
@@ -6434,11 +6431,8 @@ function DriveLibraryModal({
               </section>
             ) : null}
 
-            <div className="drive-footer-actions">
-              <span><ShieldCheck size={15} />只使用 drive.file 最小權限</span>
-            </div>
           </>
-        )}
+        ) : null}
 
         {switchFailure && !pendingLocalOpen ? <p className="drive-inline-message is-error" role="alert"><AlertTriangle size={17} aria-hidden="true" />{switchFailure}</p> : null}
         <div className="modal-list-toolbar moodboard-library-toolbar">
@@ -6453,6 +6447,13 @@ function DriveLibraryModal({
             {listedItems.map((item) => {
               const itemStatus = libraryItemPresentation(item);
               const isCurrent = item.boardId === board.id;
+              const canCompare = item.remote && (item.copyOnly || ((item.local || isCurrent) && item.status !== "synced"))
+                && item.remote.id !== driveSession.conflict?.id;
+              const actionsBusy = busy || backupBusy || renameBusy || Boolean(opening);
+              const isOpening = opening?.key === item.key;
+              const needsBackup = (pendingDriveOpen?.id && item.remote?.id === pendingDriveOpen.id)
+                || (pendingLocalOpen?.id && (item.boardId === pendingLocalOpen.id
+                  || (pendingLocalOpen.sourceId && pendingLocalOpen.sourceId === item.remote?.id)));
               const detail = [
                 item.local ? `本機內容 r${item.local.revision}` : null,
                 item.remote ? `Drive ${formatStorageSize(item.remote.size)}` : null,
@@ -6463,10 +6464,19 @@ function DriveLibraryModal({
                   <span className="drive-file-icon" aria-hidden="true">{item.local ? <HardDrive size={19} /> : <FileArchive size={19} />}</span>
                   <div>{renameKey === item.key ? <form className="drive-rename-form" onSubmit={async (event) => { event.preventDefault(); const name = renameValue.trim(); if (!name) { setRenameError("請輸入名稱。"); return; } setRenameBusy(true); setRenameError(""); try { const result = await onRename(item, name); if (result) setRenameKey(""); else setRenameError("名稱尚未完成儲存；請查看同步狀態並重試。"); } catch (error) { setRenameError(error?.message || "無法更新名稱，請重試。"); } finally { setRenameBusy(false); } }}><input aria-label="工作檔名稱" value={renameValue} onChange={(event) => setRenameValue(event.target.value)} autoFocus disabled={renameBusy} /><button type="submit" className="quiet-button" disabled={renameBusy}>{renameBusy ? "儲存中…" : "儲存"}</button><button type="button" className="quiet-button" disabled={renameBusy} onClick={() => setRenameKey("")}>取消</button>{renameError ? <small role="alert">{renameError}</small> : null}</form> : <strong data-l10n-ignore title={item.name}>{item.name}</strong>}<small>{detail}</small></div>
                   <span className={`drive-file-badge is-${itemStatus.tone}`}>{itemStatus.tone === "success" ? <Check size={13} /> : itemStatus.tone === "error" ? <AlertTriangle size={13} /> : item.remote ? <Cloud size={13} /> : <HardDrive size={13} />}{isCurrent ? "目前檔案" : itemStatus.label}</span>
-                  <button className="icon-button drive-file-rename" type="button" title="重新命名" aria-label={`重新命名 ${item.name}`} disabled={busy || renameBusy} onClick={() => { setRenameValue(item.name); setRenameError(""); setRenameKey(item.key); }}><Pencil size={15} /></button>
-                  {!isCurrent ? <button className="quiet-button" type="button" onClick={() => item.local ? onOpenLocal(item.local) : onOpenFile(item.remote)} disabled={busy || backupBusy}>{item.local && item.remote ? "開啟本機" : "開啟"}</button> : null}
-                  {item.remote?.webViewLink ? <a className="icon-button" href={item.remote.webViewLink} target="_blank" rel="noreferrer" aria-label="在 Google Drive 查看" title="在 Google Drive 查看"><ExternalLink size={15} /></a> : null}
-                  {(pendingDriveOpen?.id && item.remote?.id === pendingDriveOpen.id) || (pendingLocalOpen?.id && item.boardId === pendingLocalOpen.id) ? <div className="drive-open-recovery" role="alert"><AlertTriangle size={18} aria-hidden="true" /><span><strong>目前畫面尚未建立復原副本</strong><br />先將目前畫面存成備份，確認寫入後再開啟選取的工作檔。</span><button className="secondary-button" type="button" disabled={backupBusy || busy} onClick={onBackupAndOpen}>{backupBusy ? "正在儲存備份…" : "儲存備份並開啟"}</button>{backupError ? <span role="alert">{backupError}</span> : null}</div> : null}
+                  {!item.copyOnly && !(item.local && item.remote && item.status !== "synced") ? <button className="icon-button drive-file-rename" type="button" title="重新命名" aria-label={`重新命名 ${item.name}`} disabled={actionsBusy || Boolean(renameKey)} onClick={() => { setRenameValue(item.name); setRenameError(""); setRenameKey(item.key); }}><Pencil size={15} /></button> : null}
+                  {((!isCurrent && !item.copyOnly) || canCompare) && (item.local || item.remote) && !needsBackup && renameKey !== item.key ? (
+                    <div className="library-open-actions" aria-busy={isOpening}>
+                      {!isCurrent && !item.copyOnly ? <button className="quiet-button" type="button" onClick={() => openInStudio(item)} disabled={actionsBusy || Boolean(renameKey)}>
+                        {isOpening && !opening.asCopy ? "開啟中…" : canCompare ? "開啟本機" : "開啟"}
+                      </button> : null}
+                      {canCompare ? <button className="secondary-button" type="button" onClick={() => openInStudio(item, true)} disabled={actionsBusy || !driveSession.connected || Boolean(renameKey)}>
+                        {isOpening && opening.asCopy ? "開啟中…" : "開啟雲端副本"}
+                      </button> : null}
+                    </div>
+                  ) : null}
+                  {openFailure?.key === item.key ? <p className="drive-inline-message is-error" role="alert">{openFailure.message}</p> : null}
+                  {needsBackup ? <div className="drive-open-recovery" role="alert"><AlertTriangle size={18} aria-hidden="true" /><span><strong>目前畫面尚未建立復原副本</strong><br />先將目前畫面存成備份，確認寫入後再開啟選取的工作檔。</span><button className="secondary-button" type="button" disabled={actionsBusy || Boolean(renameKey)} onClick={onBackupAndOpen}>{backupBusy ? "正在儲存備份…" : "儲存備份並開啟"}</button>{backupError ? <span role="alert">{backupError}</span> : null}</div> : null}
                 </article>
               );
             })}
@@ -6541,7 +6551,7 @@ function DriveSharingModal({
     if (key === "invite") setInviteFeedback(null);
     if (key.startsWith("role:")) setMemberFeedback(null);
     if (key.startsWith("remove:")) { setMemberFeedback(null); setMemberRemovalNotice(""); }
-    if (key === "general" || key === "general-view") setAccessFeedback(null);
+    if (key === "general" || key === "general-view") { setAccessFeedback(null); setLinkFeedback(null); }
     try {
       const succeeded = await action();
       if (key === "invite") {
@@ -6563,9 +6573,10 @@ function DriveSharingModal({
     }
   };
 
-  const copyShareLink = async (mode = "") => {
+  const copyShareLink = async () => {
     setLinkFeedback(null);
-    const copied = await onCopyLink(mode);
+    let copied = false;
+    try { copied = await onCopyLink(); } catch { /* Offer manual copying below. */ }
     setLinkFeedback(copied ? { ok: true, message: "連結已複製。" } : { ok: false, message: "無法自動複製，請選取連結後手動複製。" });
     return copied;
   };
@@ -6611,14 +6622,13 @@ function DriveSharingModal({
                     aria-label="目前 Google Drive 工作檔的分享連結"
                     onFocus={(event) => event.currentTarget.select()}
                   />
-                  <button className="primary-button" type="button" onClick={() => restrictedLink && sharing.canShare ? runPermissionAction("enable-viewer-link", async () => { const enabled = await onSetGeneralAccess(true); if (!enabled) { setLinkFeedback({ ok: false, message: "無法開啟連結檢視權限，請確認 Drive 連線後重試。" }); return false; } return copyShareLink("viewer"); }) : copyShareLink()} disabled={!sharing.shareUrl || Boolean(permissionAction)}>
-                    <Copy size={16} />{restrictedLink && sharing.canShare ? "開啟連結檢視並複製" : restrictedLink ? "複製受限連結" : publicCanEdit ? "複製可編輯連結" : sharing.permissionsVisible && sharing.generalAccess.enabled ? "複製檢視連結" : "複製連結"}
+                  <button className="primary-button" type="button" onClick={copyShareLink} disabled={!sharing.shareUrl || Boolean(permissionAction)}>
+                    <Copy size={16} />{restrictedLink ? "複製受限連結" : publicCanEdit ? "複製可編輯連結" : sharing.permissionsVisible && sharing.generalAccess.enabled ? "複製檢視連結" : "複製連結"}
                   </button>
                 </div>
               </div>
               {linkFeedback ? <div className={`status-banner ${linkFeedback.ok ? "success" : "warning"}`} role={linkFeedback.ok ? "status" : "alert"}>{linkFeedback.ok ? <Check size={16} /> : <AlertTriangle size={16} />}<span>{linkFeedback.message}</span></div> : null}
-              <p className="collaboration-share-note"><ShieldCheck size={14} />{restrictedLink && sharing.canShare ? "點擊上方按鈕會開放知道連結的人檢視；連結可轉傳，也可改為僅邀請指定帳號。" : "實際存取權仍以 Google Drive 為準；複製連結不會變更權限。"}</p>
-              {restrictedLink && sharing.canShare ? <button className="quiet-button" type="button" onClick={() => copyShareLink("restricted")} disabled={Boolean(permissionAction)}>只複製受限連結</button> : null}
+              <p className="collaboration-share-note"><ShieldCheck size={14} />實際存取權仍以 Google Drive 為準；複製連結不會變更權限。</p>
               {sharing.canShare ? <details className="protected-link-disclosure"><summary>進階：建立密碼連結</summary><div className="protected-link-controls">
                 <label className="collaboration-invite-field"><span>建立密碼連結</span><input type="password" autoComplete="new-password" value={linkPassword} onChange={(event) => { setLinkPassword(event.target.value); setProtectedLink(""); }} placeholder="至少 8 個字元" maxLength={128} disabled={protectedLinkBusy} /></label>
                 <label className="collaboration-invite-field"><span>再次輸入密碼</span><input type="password" autoComplete="new-password" value={confirmLinkPassword} onChange={(event) => setConfirmLinkPassword(event.target.value)} maxLength={128} disabled={protectedLinkBusy} /></label>
@@ -6851,10 +6861,6 @@ function DriveEditPermissionModal({ sharing, onClose, onRefresh }) {
   </Modal>;
 }
 
-function StudioBrandMark() {
-  return <span className="brand-mark" aria-hidden="true"><img src={`${import.meta.env.BASE_URL}brand/infinite-ribbon.png`} alt="" /></span>;
-}
-
 // A fresh interval begins after the pointer and keyboard focus both leave.
 function useToastPause(active, duration, dismiss) {
   const [hovered, setHovered] = useState(false);
@@ -7069,8 +7075,8 @@ function SettingsModal({
   })();
 
   return (
-    <section ref={panelRef} id="account-settings-popover" className="modal is-wide settings-dialog settings-popover" role="dialog" aria-label="帳號與設定">
-      <header><div><h2>帳號與設定</h2><p>管理帳號、儲存與介面偏好。</p></div><IconButton label="關閉" onClick={closeAndRestoreFocus}><X size={19} /></IconButton></header>
+    <section ref={panelRef} id="account-settings-popover" className="modal is-wide settings-dialog settings-popover" role="dialog" aria-label="帳號與設定" aria-labelledby="account-settings-title" aria-describedby="account-settings-description">
+      <header><div><h2 id="account-settings-title">帳號與設定</h2><p id="account-settings-description">管理帳號、儲存與介面偏好。</p></div><IconButton label="關閉" onClick={closeAndRestoreFocus}><X size={19} /></IconButton></header>
       <div className="modal-body"><div className="settings-layout">
         <nav className="settings-nav" aria-label="設定分類">
           <button className={section === "account" ? "is-active" : ""} aria-current={section === "account" ? "page" : undefined} type="button" onClick={() => setSection("account")}>
@@ -7715,10 +7721,7 @@ function ExportDownloadModal({ downloads, canPickDirectory, isExporting, onExpor
 }
 
 function StudioWordmark() {
-  return <>
-    <span className="brand-wordmark" aria-hidden="true"><img src={`${import.meta.env.BASE_URL}brand/infinite-wordmark.png`} alt="" /></span>
-    <span className="brand-wordmark-studio" aria-hidden="true">studio</span>
-  </>;
+  return <img className="brand-wordmark" width="1135" height="100" src={`${import.meta.env.BASE_URL}brand/infinite-studio-b3.svg`} alt="" />;
 }
 
 function StartupSequence({ onComplete }) {
@@ -7749,13 +7752,6 @@ function StartupSequence({ onComplete }) {
       <div className="startup-rail startup-rail-right" aria-hidden="true" />
       <div className="startup-rail startup-rail-bottom" aria-hidden="true" />
       <div className="startup-rail startup-rail-left" aria-hidden="true" />
-
-      <div className="startup-telemetry startup-telemetry-top" aria-hidden="true">
-        <span>LOCAL CORE / READY</span><i /> <span>CANVAS / ∞</span>
-      </div>
-      <div className="startup-telemetry startup-telemetry-bottom" aria-hidden="true">
-        <span>OBJECT GRAPH / LINKED</span><i /> <span>OFFLINE / SECURE</span>
-      </div>
 
       <div className="startup-core">
         <span className="startup-eyebrow">PETFASHION CREATIVE SYSTEM</span>
@@ -8021,6 +8017,7 @@ function App({ initialProtectedShare = null }) {
   const driveOperationEpochRef = useRef(0);
   const driveReadEpochRef = useRef(0);
   const driveReadPendingRef = useRef(null);
+  const driveReadControllerRef = useRef(null);
   const storageTargetOperationEpochRef = useRef(0);
   const driveSaveControllerRef = useRef(null);
   const driveSavePromiseRef = useRef(null);
@@ -8710,6 +8707,8 @@ function App({ initialProtectedShare = null }) {
 
   const cancelDriveRead = useCallback(() => {
     driveReadEpochRef.current += 1;
+    driveReadControllerRef.current?.abort();
+    driveReadControllerRef.current = null;
     if (driveReadPendingRef.current !== null) {
       driveReadPendingRef.current = null;
       if (!driveSavePromiseRef.current) setDriveSession((current) => ({ ...current, busy: false, status: current.conflict ? "conflict" : current.connected ? "ready" : "disconnected", message: "" }));
@@ -9008,7 +9007,13 @@ function App({ initialProtectedShare = null }) {
       : "Google Drive 已連結；已回到工作畫面。第一次儲存前不會上傳，且本機安全副本會持續保留。", "success");
   }, [announce, driveOnboardingIntent, driveSession.busy, driveSession.connected, driveSession.status, setBoardPrimaryStorage]);
 
+  const librarySessionRef = useRef(0);
   const closeDriveLibrary = useCallback(() => {
+    librarySessionRef.current += 1;
+    setPendingLocalOpen(null);
+    setPendingDriveOpen(null);
+    setBackupError("");
+    setSwitchFailure("");
     setShowDriveLibrary(false);
     cancelDriveRead();
     if (!driveOnboardingIntent) return;
@@ -9758,13 +9763,6 @@ function App({ initialProtectedShare = null }) {
     setPreviewTheme(null);
     setShowInterfaceThemes(false);
     setSettingsInitialSection("account");
-    setShowSettings(true);
-  }, []);
-
-  const openAboutSettings = useCallback(() => {
-    setPreviewTheme(null);
-    setShowInterfaceThemes(false);
-    setSettingsInitialSection("about");
     setShowSettings(true);
   }, []);
 
@@ -10558,6 +10556,27 @@ function App({ initialProtectedShare = null }) {
     return screenToWorld(rect.left + rect.width / 2, rect.top + rect.height / 2);
   }, [screenToWorld]);
 
+  // A default text frame alone fills a 320px phone. Only reframe after a
+  // creation command, never during navigation or when restoring a saved view.
+  const revealNewSelection = useCallback((objects) => {
+    const rect = canvasRef.current?.getBoundingClientRect();
+    if (!rect?.width || rect.width > 620 || !rect.height) return;
+    const bounds = selectionWorldBounds(objects.filter(object => object.visible));
+    if (!bounds) return;
+    const current = viewRef.current;
+    const side = 20;
+    const vertical = Math.min(152, rect.height / 3);
+    if (current.x + bounds.left * current.zoom >= side
+      && current.x + bounds.right * current.zoom <= rect.width - side
+      && current.y + bounds.top * current.zoom >= vertical
+      && current.y + bounds.bottom * current.zoom <= rect.height - vertical) return;
+    const zoom = Math.max(MIN_ZOOM, Math.min(current.zoom, (rect.width - side * 2) / bounds.width,
+      (rect.height - vertical * 2) / bounds.height));
+    const next = { zoom, x: rect.width / 2 - bounds.centerX * zoom, y: rect.height / 2 - bounds.centerY * zoom };
+    viewRef.current = next;
+    setView(next);
+  }, []);
+
   const addGeneratedObject = useCallback((object, message) => {
     if (cloudReadOnly) {
       announce("目前為僅檢視；請先申請編輯權限。", "warning");
@@ -10569,9 +10588,10 @@ function App({ initialProtectedShare = null }) {
     setKeyObjectId(object.id);
     setTool("select");
     setShapeMenuOpen(false);
+    revealNewSelection([object]);
     announce(message, "success");
     return true;
-  }, [announce, applyBoard, cloudReadOnly]);
+  }, [announce, applyBoard, cloudReadOnly, revealNewSelection]);
 
   const addTextObject = useCallback(() => {
     const object = createTextObject(canvasCenterWorld());
@@ -10634,10 +10654,11 @@ function App({ initialProtectedShare = null }) {
         setLocalFileBinding(canUseFileSystemPicker ? { status: "unlinked", name: "" } : { status: "unsupported", name: "" });
       }
       if (onCommit) onCommit(imported);
-      else { setBoardPrimaryStorage(imported.id, "local"); rememberRecentFile({ kind: "local", id: imported.id, name: imported.name }); }
+      else setBoardPrimaryStorage(imported.id, "local");
       try {
         await persistBoardLocally(imported);
         if (boardRef.current === imported) setDirty(false);
+        if (!onCommit && boardRef.current.id === imported.id) rememberRecentFile({ kind: "local", id: imported.id, name: imported.name });
       } catch (error) {
         if (boardRef.current === imported) setDirty(true);
         announce(error?.message || "檔案已開啟，但本機復原副本尚未建立。請立即儲存。", "warning");
@@ -10652,28 +10673,49 @@ function App({ initialProtectedShare = null }) {
     }
   }, [announce, canUseFileSystemPicker, persistBoardLocally, publishBoard, pushUndo, rememberRecentFile, setBoardPrimaryStorage]);
 
+  const localOpenRef = useRef(false);
+  const [openingStage, setOpeningStage] = useState("");
   const importLocalBoardFile = useCallback(async (file, handle = null) => {
-    if (driveSavePromiseRef.current) { announce("正在儲存目前內容；完成後再開啟其他檔案。", "info"); return null; }
-    cancelDriveOperations();
-    const startingBoard = boardRef.current;
-    const operationEpoch = driveOperationEpochRef.current;
-    const shouldCommit = () => startingBoard === boardRef.current && operationEpoch === driveOperationEpochRef.current;
-    const current = { ...boardRef.current, view: viewRef.current };
+    if (localOpenRef.current) return null;
+    localOpenRef.current = true;
     try {
-      await persistBoardLocally(current);
-      if (dirty || current.objects.length) {
-        await saveVersion(current, translateInterfaceText("切換工作檔前"), "automatic");
-      }
-    } catch (error) {
-      announce(error?.message || "目前工作檔無法先建立復原副本，因此未開啟另一份檔案。", "error");
-      return null;
+      setOpeningStage("正在保護目前畫布…");
+      return await openLocalFile();
+    } finally {
+      localOpenRef.current = false;
+      setOpeningStage("");
     }
-    if (!shouldCommit()) return null;
-    return importBoardFile(file, handle, { shouldCommit });
+
+    async function openLocalFile() {
+      if (driveSavePromiseRef.current) { announce("正在儲存目前內容；完成後再開啟其他檔案。", "info"); return null; }
+      cancelDriveOperations();
+      const startingBoard = boardRef.current;
+      const operationEpoch = driveOperationEpochRef.current;
+      const shouldCommit = () => startingBoard === boardRef.current && operationEpoch === driveOperationEpochRef.current;
+      const current = { ...boardRef.current, view: viewRef.current };
+      try {
+        await persistBoardLocally(current);
+        if (dirty || current.objects.length) {
+          await saveVersion(current, translateInterfaceText("切換工作檔前"), "automatic");
+        }
+      } catch (error) {
+        announce(error?.message || "目前工作檔無法先建立復原副本，因此未開啟另一份檔案。", "error");
+        return null;
+      }
+      if (!shouldCommit()) {
+        announce("目前內容已變更；未切換檔案，請再試一次。", "info");
+        return null;
+      }
+      setOpeningStage("正在讀取工作檔…");
+      return importBoardFile(file, handle, { shouldCommit });
+    }
   }, [announce, cancelDriveOperations, dirty, importBoardFile, persistBoardLocally]);
 
+  const filePickerOpenRef = useRef(false);
   const openBoardFile = useCallback(async () => {
+    if (localOpenRef.current || filePickerOpenRef.current) return;
     if (window.showOpenFilePicker) {
+      filePickerOpenRef.current = true;
       try {
         const [handle] = await window.showOpenFilePicker({
           types: [{ description: "Infinite Studio 檔案", accept: { "application/json": [".studio", ".moodboard", ".json"] } }],
@@ -10681,7 +10723,13 @@ function App({ initialProtectedShare = null }) {
         });
         await importLocalBoardFile(await handle.getFile(), handle);
       } catch (error) {
-        if (error.name !== "AbortError") announce("無法開啟檔案。", "error");
+        if (error.name !== "AbortError") {
+          announce(error.name === "NotAllowedError" || error.name === "SecurityError"
+            ? "無法讀取此檔案，請允許存取或重新選取檔案。"
+            : "無法讀取工作檔，請確認檔案仍在原位置後重試。", "error");
+        }
+      } finally {
+        filePickerOpenRef.current = false;
       }
     } else {
       boardInputRef.current?.click();
@@ -10764,7 +10812,7 @@ function App({ initialProtectedShare = null }) {
     applyAppUpdate({ automatic: true });
   }, [applyAppUpdate, hydrated, updateCheck.manifest?.version, updateCheck.status, updateNoticeDismissed, updatePreference]);
 
-  const activateLocalMoodboard = useCallback(async (nextBoard, message, { newBoard = false, externalRecovery = null } = {}) => {
+  const activateLocalMoodboard = useCallback(async (nextBoard, message, { newBoard = false, externalRecovery = null, sourceId = "", isActive = () => true } = {}) => {
     if (driveSavePromiseRef.current) { announce("正在儲存目前內容；完成後再開啟其他檔案。", "info"); return null; }
     cancelDriveOperations();
     const startingBoard = boardRef.current;
@@ -10773,14 +10821,29 @@ function App({ initialProtectedShare = null }) {
     setSwitchFailure("");
     try {
       await protectBeforeWorkspaceSwitch({ current, nextBoard, externalRecovery, needsCheckpoint: dirty || current.objects.length > 0, persist: persistBoardLocally, checkpoint: (snapshot) => saveVersion(snapshot, translateInterfaceText("切換工作檔前"), "automatic") });
+      if (!isActive()) return null;
       if (boardRef.current !== startingBoard || operationEpoch !== driveOperationEpochRef.current) {
         announce("目前內容已變更；未切換檔案，請再試一次。", "info");
         return null;
       }
       if (externalRecovery && !recoveryMatchesCurrent(externalRecovery, boardSnapshot())) throw new Error("畫面已變更，備份不再符合目前內容。");
+      const next = ensureBoard(nextBoard);
+      if (sourceId) {
+        // Store the newly allocated copy without changing the active record.
+        // Running out of room must leave the outgoing canvas and recents intact.
+        try { await upsertLocalBoard(next); }
+        catch {
+          if (isActive()) setSwitchFailure("無法儲存雲端副本，目前畫布未變更。請檢查本機儲存空間後重試。");
+          return null;
+        }
+        if (!isActive()) return null;
+        if (boardRef.current !== startingBoard || operationEpoch !== driveOperationEpochRef.current) {
+          setSwitchFailure("目前內容已變更；未切換檔案，請再試一次。");
+          return null;
+        }
+      }
       setPendingLocalOpen(null);
       setDriveSharing(EMPTY_DRIVE_SHARING);
-      const next = ensureBoard(nextBoard);
       setDriveSession((current) => ({
         ...current,
         status: current.connected ? "ready" : current.status,
@@ -10810,20 +10873,65 @@ function App({ initialProtectedShare = null }) {
       setDirty(false);
       setSaveState("已從本機資料庫開啟");
       try { await persistBoardLocally(next); }
-      catch { if (boardRef.current.id === next.id) { setDirty(true); setSaveState("本機復原副本寫入失敗"); } }
-      await refreshLocalLibrarySummary().catch(() => undefined);
-      if (boardRef.current.id !== next.id) return null;
+      catch {
+        if (boardRef.current === next) {
+          setDirty(true);
+          setSaveState("本機復原副本寫入失敗");
+          if (isActive()) {
+            setShowDriveLibrary(false);
+            setToast({ message: "檔案已開啟，但本機復原副本尚未更新。請下載本機副本。", tone: "warning" });
+          }
+        }
+        return next;
+      }
+      if (!isActive() || boardRef.current !== next) return next;
+      void refreshLocalLibrarySummary().catch(() => undefined);
       rememberRecentFile({ kind: "local", id: next.id, name: next.name });
       setShowDriveLibrary(false);
-      announce(message || `已開啟「${next.name}」。`, "success");
+      setToast({ message: message || `已開啟「${next.name}」。`, tone: "success" });
       return next;
     } catch (error) {
       const reason = `${describeLocalPersistenceError(error)} 目前畫布未受影響。`;
-      if (!newBoard && !externalRecovery && nextBoard?.id) { setPendingDriveOpen(null); setPendingLocalOpen({ id: nextBoard.id, board: nextBoard }); setBackupError(""); }
+      if (!isActive()) return null;
+      if (!newBoard && !externalRecovery && nextBoard?.id) { setPendingDriveOpen(null); setPendingLocalOpen({ id: nextBoard.id, board: nextBoard, sourceId }); setBackupError(""); }
       setSwitchFailure(reason);
       return null;
     }
   }, [announce, boardSnapshot, cancelDriveOperations, dirty, driveSettings.links, persistBoardLocally, refreshLocalLibrarySummary, rememberRecentFile, setBoardPrimaryStorage, storagePreferences]);
+
+  // Conflicting versions must never replace the stored board with the same id.
+  const openDriveCopy = useCallback(async (file) => {
+    const token = currentDriveAccessToken();
+    if (!token || !file?.id) throw new Error("請重新連結 Google Drive 後再開啟檔案。");
+    const session = librarySessionRef.current;
+    const start = boardRef.current;
+    const epoch = driveOperationEpochRef.current;
+    driveReadControllerRef.current?.abort();
+    const controller = new AbortController();
+    driveReadControllerRef.current = controller;
+    const isActive = () => librarySessionRef.current === session;
+    setSwitchFailure("");
+    setPendingLocalOpen(null);
+    setPendingDriveOpen(null);
+    setBackupError("");
+    try {
+      const { downloadCurrentGoogleDriveMoodboard } = await loadDriveRuntime();
+      if (!isActive() || controller.signal.aborted) return;
+      const { content, metadata } = await downloadCurrentGoogleDriveMoodboard(token, file.id, { resourceKey: file.resourceKey || "", signal: controller.signal });
+      if (!isActive() || controller.signal.aborted) return;
+      if (start !== boardRef.current || epoch !== driveOperationEpochRef.current || token !== currentDriveAccessToken()) {
+        setSwitchFailure("目前內容已變更；未切換檔案，請再試一次。");
+        return;
+      }
+      const parsed = parseBoardFile(content, metadata.name || file.name);
+      const copy = createRecoveredMoodboard(parsed, { label: translateInterfaceText("雲端副本") });
+      return activateLocalMoodboard(copy, "已開啟雲端副本，原始工作檔保持不變。", { sourceId: file.id, isActive });
+    } catch (error) {
+      if (isActive() && !controller.signal.aborted) throw new Error(error instanceof DriveApiError ? driveErrorMessage(error) : "無法建立雲端副本，請確認檔案與連線後重試。");
+    } finally {
+      if (driveReadControllerRef.current === controller) driveReadControllerRef.current = null;
+    }
+  }, [activateLocalMoodboard, currentDriveAccessToken]);
 
   const openLocalMoodboard = useCallback(async (record) => {
     if (!record?.board) {
@@ -10834,7 +10942,11 @@ function App({ initialProtectedShare = null }) {
       setShowDriveLibrary(false);
       return record.board;
     }
-    return activateLocalMoodboard(record.board);
+    const session = librarySessionRef.current;
+    setPendingLocalOpen(null);
+    setPendingDriveOpen(null);
+    setBackupError("");
+    return activateLocalMoodboard(record.board, undefined, { isActive: () => session === librarySessionRef.current });
   }, [activateLocalMoodboard]);
 
   const createLocalMoodboard = useCallback(() => {
@@ -11353,13 +11465,16 @@ function App({ initialProtectedShare = null }) {
       return null;
     }
     setDriveSession((current) => ({ ...current, status: "checking", connected: true, busy: true, message: `正在開啟「${file.name}」…` }));
+    driveReadControllerRef.current?.abort();
+    const controller = new AbortController();
+    driveReadControllerRef.current = controller;
     driveReadPendingRef.current = readEpoch;
     let recovery = null;
     let committed = false;
     try {
       const { downloadCurrentGoogleDriveMoodboard } = await loadDriveRuntime();
       const resourceKey = String(file.resourceKey || "");
-      const { content, metadata } = await downloadCurrentGoogleDriveMoodboard(accessToken, file.id, { resourceKey });
+      const { content, metadata } = await downloadCurrentGoogleDriveMoodboard(accessToken, file.id, { resourceKey, signal: controller.signal });
       assertReadIsCurrent();
       // Preserve the outgoing document immediately before the replacement.
       try {
@@ -11473,6 +11588,7 @@ function App({ initialProtectedShare = null }) {
     } finally {
       if (recovery?.id && !committed) void setVersionPinned(recovery.id, false).catch(() => undefined);
       if (driveReadPendingRef.current === readEpoch) driveReadPendingRef.current = null;
+      if (driveReadControllerRef.current === controller) driveReadControllerRef.current = null;
     }
   }, [announce, boardSnapshot, currentDriveAccessToken, importBoardFile, rememberRecentFile, setBoardPrimaryStorage, updateDriveSettings, updateStoragePreferences]);
 
@@ -11970,30 +12086,17 @@ function App({ initialProtectedShare = null }) {
     }
   }, [activateLocalMoodboard, announce, currentDriveAccessToken, driveSettings.links]);
 
-  const saveBoardFile = useCallback(async (forceDownload = false) => {
+  // The menu always exports a new snapshot. It must never reuse a bound handle.
+  const downloadBoardBackup = useCallback(({ keepDialog = false } = {}) => {
+    const report = (message, tone) => keepDialog ? announce(message, tone) : setToast({ message, tone });
     try {
       const snapshot = boardSnapshot();
       const filename = `${safeFilename(snapshot.name, "studio")}.studio`;
       const content = `${JSON.stringify(snapshot, null, 2)}\n`;
-      if (!forceDownload && window.showSaveFilePicker) {
-        let handle = fileHandleRef.current;
-        if (!handle) {
-          handle = await window.showSaveFilePicker({
-            suggestedName: filename,
-            types: [{ description: "Infinite Studio 檔案", accept: { "application/json": [".studio", ".moodboard"] } }],
-          });
-          fileHandleRef.current = handle;
-        }
-        const writable = await handle.createWritable();
-        await writable.write(content);
-        await writable.close();
-      } else {
-        downloadBlob(new Blob([content], { type: "application/json" }), filename);
-      }
-      if (!forceDownload) setDirty(false);
-      announce(forceDownload ? "離線備份已下載" : "Infinite Studio 檔案已儲存", "success");
-    } catch (error) {
-      if (error.name !== "AbortError") announce(forceDownload ? "下載備份失敗；目前畫面仍開啟，請檢查下載設定後重試。" : "儲存失敗；目前畫面仍開啟，請檢查儲存位置後重試。", "error");
+      downloadBlob(new Blob([content], { type: "application/json" }), filename);
+      report("已開始下載 .studio 副本，請確認下載完成。", "success");
+    } catch {
+      report("下載備份失敗；目前畫面仍開啟，請檢查下載設定後重試。", "error");
     }
   }, [announce, boardSnapshot]);
 
@@ -12225,8 +12328,9 @@ function App({ initialProtectedShare = null }) {
     selectedIdsRef.current = copyIds;
     setSelectedIds(copyIds);
     setKeyObjectId(copyIds[0] || null);
+    revealNewSelection([...sources, ...copies]);
     announce(`已複製 ${copies.length} 個物件`, "success");
-  }, [announce, applyBoard]);
+  }, [announce, applyBoard, revealNewSelection]);
 
   const duplicateSelected = useCallback(() => duplicateObjects(selectedIdsRef.current), [duplicateObjects]);
   const duplicateLayerObject = useCallback((objectId) => duplicateObjects([objectId]), [duplicateObjects]);
@@ -12364,8 +12468,9 @@ function App({ initialProtectedShare = null }) {
       };
       return compactBoardStructure(next);
     });
-    announce(`已將 ${ids.length} 個物件建立為群組；按住 ⌘／Ctrl 可穿透選取。`, "success");
-  }, [announce, applyBoard]);
+    revealNewSelection(boardRef.current.objects.filter(object => ids.includes(object.id)));
+    announce(`已將 ${ids.length} 個物件建立為群組`, "success");
+  }, [announce, applyBoard, revealNewSelection]);
 
   const ungroupSelection = useCallback((explicitGroupId = null) => {
     const selected = new Set(selectedIdsRef.current);
@@ -14622,10 +14727,22 @@ function App({ initialProtectedShare = null }) {
   const selectionActionAnchor = selectionActionBounds
     ? selectionActionAnchorInViewport(selectionActionBounds, view, canvasViewportSize)
     : null;
-  const selectionActionStyle = selectionActionAnchor ? {
-    left: `clamp(8px, ${selectionActionAnchor.x}px, calc(100% - var(--selection-action-reserve)))`,
-    top: `clamp(84px, ${selectionActionAnchor.y}px, calc(100% - 28px))`,
-  } : undefined;
+  let selectionActionStyle;
+  if (selectionActionAnchor) {
+    const { width, height } = canvasViewportSize;
+    const reserve = width <= 900 ? 304 : 252;
+    const beside = selectionActionAnchor.x + reserve <= width;
+    const top = selectionActionAnchor.y;
+    const bottom = view.y + selectionActionBounds.bottom * view.zoom;
+    // Leave the group name and rotation handle uncovered when the bar
+    // cannot sit beside the selection. Keep room for the canvas tools.
+    const y = beside ? top : top >= 180 ? top - 76 : bottom + 42;
+    const x = beside ? selectionActionAnchor.x : view.x + selectionActionBounds.centerX * view.zoom;
+    selectionActionStyle = {
+      left: beside ? Math.max(8, x) : clamp(x - reserve / 2 + 8, 8, Math.max(8, width - reserve + 8)),
+      top: clamp(y, 96, Math.max(96, height - (width <= 620 ? 152 : 86))),
+    };
+  }
   const showSelectionActions = Boolean(
     selectionActionAnchor
     && !inspectionActive
@@ -14876,9 +14993,9 @@ function App({ initialProtectedShare = null }) {
           {cloudReadOnly && !sourceModeActive ? <span className="topbar-save-status" role="status">僅檢視</span> : null}
           {loadedTextFlow && !inspectionActive ? <span className="topbar-save-status" role="status" title="在空白畫布點一下建立連結文字框；Esc 取消">已載入溢出文字，點畫布建立連結文字框</span> : null}
           {!hasBlockingDialog && !sourceModeActive && (driveIncomingVersion?.boardId === board.id || (driveUploadPaused && currentPrimaryStorageTarget === "drive")) ? <details className="topbar-storage-notice"><summary>{driveIncomingVersion?.boardId === board.id ? "雲端與目前內容不同" : "自動上傳已暫停"}</summary><div className="topbar-storage-details">{driveIncomingVersion?.boardId === board.id ? <><p>載入前會備份目前畫布，可隨時復原。</p><button className="secondary-button" disabled={driveSession.busy} onClick={() => openGoogleDriveFile(driveIncomingVersion)}>載入雲端版本</button><button className="quiet-button" onClick={() => setDriveIncomingVersion(null)}>保留目前工作</button></> : <p>已復原目前內容，確認後請按「更新至雲端」。</p>}</div></details> : null}
-          {toastContent && !toastDialogTarget ? toastContent : saveStatusText ? <span className={`topbar-save-status ${localSaveNeedsAttention || driveNeedsAttention ? "is-warning" : ""}`} title={[saveStatusText, currentPrimaryStorageTarget === "drive" ? driveSession.message : ""].filter(Boolean).join("；")} role="status" aria-live="polite">{saveStatusText}</span> : null}
+          {openingStage ? <span className="topbar-save-status" role="status">{openingStage}</span> : toastContent && !toastDialogTarget ? toastContent : saveStatusText ? <span className={`topbar-save-status ${localSaveNeedsAttention || driveNeedsAttention ? "is-warning" : ""}`} title={[saveStatusText, currentPrimaryStorageTarget === "drive" ? driveSession.message : ""].filter(Boolean).join("；")} role="status" aria-live="polite">{saveStatusText}</span> : null}
           <button className={`topbar-save-button ${currentPrimaryStorageTarget === "drive" ? `is-${localSaveNeedsAttention && !driveSession.busy ? "warning" : drivePresentation.tone}` : localSaveNeedsAttention ? "is-warning" : ""}`} type="button" onClick={cloudReadOnly ? () => setShowEditPermissionRequest(true) : savePreferredBoard}
-            disabled={sourceModeActive || driveSession.busy}
+            disabled={sourceModeActive || driveSession.busy || Boolean(openingStage)}
             aria-label={cloudReadOnly ? "申請編輯權" : currentPrimaryStorageTarget === "drive" ? "更新至雲端" : "儲存"}
             title={cloudReadOnly ? "申請編輯權限" : currentPrimaryStorageTarget === "drive" ? `上傳目前畫布至 Google Drive；不會載入雲端內容。 ${driveSession.message || drivePresentation.label}${localSaveNeedsAttention ? ` ${saveState}。` : ""}` : topbarSaveState}>
             {currentPrimaryStorageTarget === "drive" ? (driveSession.busy ? <RefreshCw size={16} className="is-spinning" aria-hidden="true" /> : <DriveStatusIcon size={16} aria-hidden="true" />) : localSaveNeedsAttention ? <AlertTriangle size={16} aria-hidden="true" /> : <Save size={16} aria-hidden="true" />}
@@ -14901,10 +15018,11 @@ function App({ initialProtectedShare = null }) {
               onCreateLocal={createLocalMoodboard}
               onOpenLibrary={openGoogleDriveLibrary}
               onOpenFile={openBoardFile}
+              openingStage={openingStage}
               recentFiles={recentFiles}
               onOpenRecent={async (entry) => {
                 if (entry.kind === "drive") {
-                  if (!currentDriveAccessToken()) return "請先到「我的工作檔」連結 Google Drive，再開啟此檔案。";
+                  if (!currentDriveAccessToken()) return "請先在「儲存與同步」連結 Google Drive，再開啟這份工作檔。";
                   const opened = await openGoogleDriveFile({ id: entry.id, name: entry.name, resourceKey: entry.resourceKey });
                   if (!opened) setShowDriveLibrary(true);
                   return opened ? true : "無法開啟雲端檔案；請在「我的工作檔」查看提示。目前畫布未受影響。";
@@ -14917,21 +15035,13 @@ function App({ initialProtectedShare = null }) {
                   return opened ? true : "無法保護目前畫布；請在「我的工作檔」中儲存備份並開啟。";
                 } catch (error) { return `${describeLocalPersistenceError(error)} 目前畫布未受影響。`; }
               }}
-              onSaveAs={() => saveBoardFile(true)}
+              onSaveAs={downloadBoardBackup}
               boardName={board.name}
               onSaveCloudCopy={(copyName) => cloudReadOnly ? (setShowEditPermissionRequest(true), false) : driveSavePromiseRef.current ? false : saveBoardToGoogleDrive({ asCopy: true, silent: true, copyName })}
               onExportBrowser={exportBrowserHtml}
-              onExportObjects={() => exportObjects("selected")}
-              onOutputComposition={outputSelectionComposition}
-              canExportObjects={!sourceModeActive && selectedObjects.length > 0}
-              canOutputComposition={!sourceModeActive && selectedObjects.length > 0}
               onOpenCollaboration={() => requestAdvancedFeature("collaboration")}
               onOpenAgent={() => setShowAgent(true)}
-              onToggleGuidesLocked={toggleGuidesLocked}
               onOpenVersions={openVersionModal}
-              onOpenAbout={openAboutSettings}
-              guidesLocked={Boolean(board.guidesLocked)}
-              guideControlsDisabled={cloudReadOnly || sourceModeActive}
               collaborationCount={authReady && driveSharing.fileId
                 ? Math.max(1, driveSharing.members.length)
                 : authReady && peers.length ? peers.length + 1 : 0}
@@ -14989,8 +15099,6 @@ function App({ initialProtectedShare = null }) {
           onUngroupGuideGroup={ungroupGuideSelection}
           onToggleVisible={toggleVisibility}
           onSetSelectedVisibility={setSelectedVisibility}
-          onExportSelected={() => exportObjects("selected")}
-          onOutputSelected={outputSelectionComposition}
           onDeleteSelected={deleteSelected}
           onUngroup={ungroupSelection}
           onDuplicateLayer={duplicateLayerObject}
@@ -15023,19 +15131,20 @@ function App({ initialProtectedShare = null }) {
         />
 
         <section className="canvas-column">
-          <div
+          {!sourceModeActive ? <div
             ref={canvasToolbarRef}
-            className={`canvas-toolbar ${sourceModeActive ? "is-source-toolbar" : ""} ${canvasToolbarPosition ? "has-custom-position" : ""} ${canvasToolbarDragging ? "is-dragging" : ""}`}
+            data-temporary-pan={spaceDown || undefined}
+            className={`canvas-toolbar ${canvasToolbarPosition ? "has-custom-position" : ""} ${canvasToolbarDragging ? "is-dragging" : ""}`}
             style={canvasToolbarPosition ? {
               "--canvas-toolbar-x": `${canvasToolbarPosition.x}px`,
               "--canvas-toolbar-y": `${canvasToolbarPosition.y}px`,
             } : undefined}
-            aria-label={sourceModeActive ? "素材工具" : "畫布工具"}
+            aria-label="畫布工具"
           >
             <button
               className="canvas-toolbar-drag-handle"
               type="button"
-              aria-label={sourceModeActive ? "移動素材工具列" : "移動畫布工具列"}
+              aria-label="移動畫布工具列"
               title="拖曳移動；方向鍵微調；連按兩下或 Home 回到預設位置"
               onPointerDown={onCanvasToolbarDragStart}
               onDoubleClick={(event) => {
@@ -15047,85 +15156,60 @@ function App({ initialProtectedShare = null }) {
             >
               <GripVertical size={15} aria-hidden="true" />
             </button>
-            {sourceModeActive ? (
-              <div className="source-toolbar-context">
-                <button className="source-toolbar-action source-toolbar-back" type="button" onClick={() => changeLeftTab("layers")} aria-label="回到畫布" title="回到畫布">
-                  <ArrowLeft size={17} /><span>回到畫布</span>
-                </button>
-                <div className="tool-divider" />
-                <div className="source-toolbar-target" title={activeSourceAsset?.representative.originalFilename || activeSourceAsset?.representative.name || "尚無來源素材"}>
-                  <ImageIcon size={16} />
-                  <span data-l10n-ignore>{activeSourceAsset?.representative.originalFilename || activeSourceAsset?.representative.name || "尚無來源素材"}</span>
-                  {activeSourceAsset ? <small>{`${activeSourceAsset.instanceIds.length} 個實例`}</small> : null}
-                </div>
-                <button className="source-toolbar-action" type="button" onClick={() => addSourceInstanceToBoard(resolvedActiveSourceId)} disabled={!activeSourceAsset || cloudReadOnly} aria-label="從目前素材新增畫布實例" title="從目前素材新增畫布實例">
-                  <ImagePlus size={17} /><span>新增實例</span>
-                </button>
-                <button className="source-toolbar-action" type="button" onClick={() => showSourceInstances(resolvedActiveSourceId)} disabled={!activeSourceAsset} aria-label="在畫布定位目前素材的可見畫布實例" title="在畫布定位目前素材的可見畫布實例">
-                  <LocateFixed size={17} /><span>定位實例</span>
-                </button>
-                <button className="source-toolbar-action" type="button" onClick={() => exportSourceAsset(resolvedActiveSourceId)} disabled={!activeSourceAsset || isExporting} aria-label="下載目前的原始素材" title="下載目前的原始素材">
-                  <Download size={17} /><span>{isExporting ? "準備中…" : "下載原檔"}</span>
-                </button>
-              </div>
-            ) : (
-              <>
-                <div className="tool-group">
-                  <IconButton label="選取工具 Shift+V；連按兩下顯示全部物件" active={tool === "select"} aria-pressed={tool === "select"} onClick={(event) => onPrimaryCanvasToolClick(event, "select")}><MousePointer2 size={18} /></IconButton>
-                  <IconButton label="平移工具 Shift+H（按住 Space 可暫時使用；按住 Shift 可暫時選取）；連按兩下回到 100%" active={tool === "hand"} aria-pressed={tool === "hand"} onClick={(event) => onPrimaryCanvasToolClick(event, "hand")}><Hand size={18} /></IconButton>
-                  <IconButton
-                    className="desktop-zoom-window-tool"
-                    label={altDown
-                      ? "縮小範圍：拖曳框住區域；放開 Option／Alt 回到放大"
-                      : "縮放範圍：拖曳框住要放大的區域；按住 Option／Alt 反向縮小；Esc 取消"}
-                    active={tool === "zoom-window"}
-                    aria-pressed={tool === "zoom-window"}
-                    onClick={activateZoomWindowTool}
-                  >
-                    {altDown ? <ZoomOut size={18} /> : <ZoomIn size={18} />}
-                  </IconButton>
-                  <IconButton
-                    label={authReady ? "進階 3D 旋轉工具 Shift+3（拖曳選取物件旋轉）" : "進階 3D 旋轉工具 Shift+3（需要登入）"}
-                    active={tool === "3d"}
-                    aria-pressed={tool === "3d"}
-                    disabled={cloudReadOnly || !selectedIds.length}
-                    onClick={() => tool === "3d" ? setTool("select") : requestAdvancedFeature("3d")}
-                  >
-                    <Box size={18} />
-                  </IconButton>
-                </div>
-                <div className="tool-divider" />
-                <InsertToolbar
-                  open={shapeMenuOpen}
-                  disabled={cloudReadOnly}
-                  onToggle={() => setShapeMenuOpen((current) => !current)}
-                  onClose={() => setShapeMenuOpen(false)}
-                  onAddGrid={() => setShowGridBuilder(true)}
-                  onAddText={addTextObject}
-                  onImportText={() => textDocumentInputRef.current?.click()}
-                  onAddShape={addShapeObject}
-                  onChooseImage={() => { setShapeMenuOpen(false); imageInputRef.current?.click(); }}
-                  onChooseVideo={() => { setShapeMenuOpen(false); videoInputRef.current?.click(); }}
-                  onChooseSvg={() => { setShapeMenuOpen(false); svgInputRef.current?.click(); }}
-                />
-                <div className="tool-divider" />
-                <div className="zoom-group">
-                  <IconButton label="縮小" onClick={(event) => { if (event.detail > 0) event.currentTarget.blur(); const rect = canvasRef.current.getBoundingClientRect(); zoomAround(rect.left + rect.width / 2, rect.top + rect.height / 2, view.zoom / 1.2); }}><Minus size={17} /></IconButton>
-                  <button
-                    className="zoom-value"
-                    type="button"
-                    aria-label={`縮放 ${Math.round(view.zoom * 100)}%；連按兩下切換顯示全部與 100%`}
-                    title="連按兩下切換顯示全部與 100%"
-                    onClick={onZoomValueClick}
-                    onKeyDown={onZoomValueKeyDown}
-                  >
-                    {Math.round(view.zoom * 100)}%
-                  </button>
-                  <IconButton label="放大" onClick={(event) => { if (event.detail > 0) event.currentTarget.blur(); const rect = canvasRef.current.getBoundingClientRect(); zoomAround(rect.left + rect.width / 2, rect.top + rect.height / 2, view.zoom * 1.2); }}><Plus size={17} /></IconButton>
-                </div>
-              </>
-            )}
-          </div>
+            <div className="tool-group">
+              <IconButton label="選取工具 Shift+V；連按兩下顯示全部物件" active={tool === "select"} aria-pressed={tool === "select"} onClick={(event) => onPrimaryCanvasToolClick(event, "select")}><MousePointer2 size={18} /></IconButton>
+              <IconButton className="hand-tool" label="平移工具 Shift+H（按住 Space 可暫時使用；按住 Shift 可暫時選取）；連按兩下回到 100%" active={tool === "hand"} aria-pressed={tool === "hand"} onClick={(event) => onPrimaryCanvasToolClick(event, "hand")}><Hand size={18} /></IconButton>
+              <IconButton
+                className="desktop-zoom-window-tool"
+                label={altDown
+                  ? "縮小範圍：拖曳框住區域；放開 Option／Alt 回到放大"
+                  : "縮放範圍：拖曳框住要放大的區域；按住 Option／Alt 反向縮小；Esc 取消"}
+                active={tool === "zoom-window"}
+                aria-pressed={tool === "zoom-window"}
+                onClick={activateZoomWindowTool}
+              >
+                {altDown ? <ZoomOut size={18} /> : <ZoomIn size={18} />}
+              </IconButton>
+              <IconButton
+                label={authReady ? "進階 3D 旋轉工具 Shift+3（拖曳選取物件旋轉）" : "進階 3D 旋轉工具 Shift+3（需要登入）"}
+                active={tool === "3d"}
+                aria-pressed={tool === "3d"}
+                disabled={cloudReadOnly || !selectedIds.length}
+                onClick={() => tool === "3d" ? setTool("select") : requestAdvancedFeature("3d")}
+              >
+                <Box size={18} />
+              </IconButton>
+            </div>
+            <div className="tool-divider" />
+            <InsertToolbar
+              open={shapeMenuOpen}
+              disabled={cloudReadOnly}
+              onToggle={() => setShapeMenuOpen((current) => !current)}
+              onClose={() => setShapeMenuOpen(false)}
+              onAddGrid={() => setShowGridBuilder(true)}
+              onAddText={addTextObject}
+              onImportText={() => textDocumentInputRef.current?.click()}
+              onAddShape={addShapeObject}
+              onChooseImage={() => { setShapeMenuOpen(false); imageInputRef.current?.click(); }}
+              onChooseVideo={() => { setShapeMenuOpen(false); videoInputRef.current?.click(); }}
+              onChooseSvg={() => { setShapeMenuOpen(false); svgInputRef.current?.click(); }}
+            />
+            <div className="tool-divider" />
+            <div className="zoom-group">
+              <IconButton label="縮小" onClick={(event) => { if (event.detail > 0) event.currentTarget.blur(); const rect = canvasRef.current.getBoundingClientRect(); zoomAround(rect.left + rect.width / 2, rect.top + rect.height / 2, view.zoom / 1.2); }}><Minus size={17} /></IconButton>
+              <button
+                className="zoom-value"
+                type="button"
+                aria-label={`縮放 ${Math.round(view.zoom * 100)}%；連按兩下切換顯示全部與 100%`}
+                title="連按兩下切換顯示全部與 100%"
+                onClick={onZoomValueClick}
+                onKeyDown={onZoomValueKeyDown}
+              >
+                {Math.round(view.zoom * 100)}%
+              </button>
+              <IconButton label="放大" onClick={(event) => { if (event.detail > 0) event.currentTarget.blur(); const rect = canvasRef.current.getBoundingClientRect(); zoomAround(rect.left + rect.width / 2, rect.top + rect.height / 2, view.zoom * 1.2); }}><Plus size={17} /></IconButton>
+            </div>
+          </div> : null}
 
           <div
             ref={canvasRef}
@@ -15252,13 +15336,25 @@ function App({ initialProtectedShare = null }) {
             {zoomWindowRect && !inspectionActive ? <div className="zoom-window-marquee" style={zoomWindowRect} aria-hidden="true">{zoomWindowRect.width >= 96 && zoomWindowRect.height >= 48 ? <span>{altDown ? "縮小此區域" : "放大此區域"}</span> : null}</div> : null}
 
 
-            {!board.objects.length && !inspectionActive ? (
+            {!board.objects.length && !inspectionActive && !dragActive ? (
               <div className="canvas-empty">
-                <div className="empty-visual" aria-hidden="true"><span /><span /><span /></div>
-                <h1>把靈感放到一個沒有邊界的地方。</h1>
-                <p>加入文字與基本形狀，或從桌面拖入圖片、影片與 SVG；也可以按 ⌘V 貼上。</p>
-                <button className="primary-button" type="button" onClick={() => imageInputRef.current?.click()}><ImagePlus size={18} /> 加入第一張圖片</button>
-                <small>素材只會留在你的瀏覽器與你主動儲存的檔案中。</small>
+                <svg className="canvas-illustration" aria-hidden="true" viewBox="0 0 172 112" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
+                  <g transform="rotate(-13 62 57)">
+                    <rect x="20" y="24" width="86" height="66" rx="6" fill="var(--surface-strong)" />
+                    <path d="M36 40h23m-11 0v34m-6 0h12" strokeWidth="3" />
+                  </g>
+                  <g transform="rotate(10 108 57)">
+                    <rect x="63" y="22" width="91" height="69" rx="6" fill="var(--panel-bg)" />
+                    <path d="M70 77l22-23 12 11 15-19 28 31v7H70z" stroke="none" fill="currentColor" opacity=".16" />
+                    <path d="M70 77l22-23 12 11 15-19 28 31" />
+                    <circle cx="86" cy="39" r="6" fill="currentColor" stroke="none" />
+                  </g>
+                </svg>
+                {cloudReadOnly ? <h1>這份工作檔是空白的</h1> : <>
+                  <h1>把素材拖到這裡</h1>
+                  <p>從上方工具列加入文字、圖片或形狀</p>
+                  <div className="paste-hint"><span>貼上素材</span><kbd>{platformShortcutLabel("mod+V")}</kbd></div>
+                </>}
               </div>
             ) : null}
 
@@ -15278,7 +15374,7 @@ function App({ initialProtectedShare = null }) {
 
             {dragActive && !sourceModeActive ? <div className="drop-overlay"><ImagePlus size={34} /><strong>放開以加入圖片、影片或 SVG</strong><span>原始檔不會上傳到伺服器</span></div> : null}
 
-            <div className={`canvas-bottom-hud ${rulersVisible && !inspectionActive ? "has-rulers" : ""}`}>
+            {board.objects.length > 0 || sourceModeActive ? <div className={`canvas-bottom-hud ${rulersVisible && !inspectionActive ? "has-rulers" : ""}`}>
               <div className="canvas-status" aria-label="工作檔狀態">
                 <span className="canvas-status-primary">{sourceModeActive ? `${sourceAssets.length} 個來源素材` : `${board.objects.length} 個物件`}</span>
                 {sourceModeActive && activeSourceAsset ? <span className="canvas-status-source" data-l10n-ignore>{activeSourceAsset.representative.originalFilename || activeSourceAsset.representative.name}</span> : null}
@@ -15328,7 +15424,7 @@ function App({ initialProtectedShare = null }) {
                   </button>
                 </div>
               </div> : null}
-            </div>
+            </div> : null}
           </div>
         </section>
 
@@ -15377,7 +15473,6 @@ function App({ initialProtectedShare = null }) {
           onFitArtboard={fitArtboardToContents}
           onResizeArtboardPreset={resizeArtboardPreset}
           selectionGrouped={selectionGrouped}
-          onToggleGroup={toggleSelectionGroup}
           objectColorSets={objectColorSets}
           onSelectObjectColorSet={selectActiveObjectColorSet}
           onAddObjectColor={addObjectColorToActiveSet}
@@ -15426,7 +15521,7 @@ function App({ initialProtectedShare = null }) {
           supported={canUseFileSystemPicker}
           onChoose={chooseLocalFileForAutosave}
           onDownload={() => {
-            saveBoardFile(true);
+            downloadBoardBackup();
             dismissLocalFileLocation();
           }}
           onClose={dismissLocalFileLocation}
@@ -15610,6 +15705,7 @@ function App({ initialProtectedShare = null }) {
             const target = pendingLocalOpen ? { kind: "local", ...pendingLocalOpen } : { kind: "drive", file: pendingDriveOpen };
             const snapshot = boardSnapshot();
             const backupEpoch = driveReadEpochRef.current;
+            const session = librarySessionRef.current;
             setBackupBusy(true); setBackupError("");
             try {
               const result = await openAfterVerifiedRecovery({
@@ -15618,18 +15714,20 @@ function App({ initialProtectedShare = null }) {
                 suggestedName: `${safeFilename(snapshot.name, "studio")}-backup.studio`,
                 getCurrentSnapshot: boardSnapshot,
                 isCurrent: () => backupEpoch === driveReadEpochRef.current,
-                open: (backup) => target.kind === "local" ? activateLocalMoodboard(target.board, `已開啟工作檔；先前畫面已備份至「${backup.name}」。`, { externalRecovery: backup }) : openGoogleDriveFile(target.file, { externalRecovery: backup }),
+                open: (backup) => target.kind === "local" ? activateLocalMoodboard(target.board, `已開啟工作檔；先前畫面已備份至「${backup.name}」。`, { externalRecovery: backup, sourceId: target.sourceId, isActive: () => session === librarySessionRef.current }) : openGoogleDriveFile(target.file, { externalRecovery: backup }),
               });
+              if (session !== librarySessionRef.current) return;
               if (result.changed) setBackupError("畫面或開啟操作已變更；備份已儲存，但未切換檔案。");
               else if (!result.opened) setBackupError("備份已儲存；工作檔尚未開啟，請重新操作。");
             } catch (error) {
-              setBackupError(error?.name === "AbortError" ? "已取消備份；目前畫面保持不變。" : `${error?.message || "備份未完成"}；目前畫面保持不變。`);
+              if (session === librarySessionRef.current) setBackupError(error?.name === "AbortError" ? "已取消備份；目前畫面保持不變。" : `${error?.message || "備份未完成"}；目前畫面保持不變。`);
             } finally { setBackupBusy(false); }
           }}
           onOpenLocal={openLocalMoodboard}
+          onOpenDriveCopy={openDriveCopy}
           onOpenFile={openGoogleDriveFile}
           onOpenStorageSettings={() => {
-            setShowDriveLibrary(false);
+            closeDriveLibrary();
             setSettingsInitialSection("storage");
             setShowSettings(true);
           }}
@@ -15653,9 +15751,11 @@ function App({ initialProtectedShare = null }) {
           // Resolve only after the upload and its failure bookkeeping settle.
           await driveSavePromiseRef.current;
           if (boardRef.current.id !== startingBoardId) return;
+          if (action === "backup") return downloadBoardBackup({ keepDialog: true });
           const reconnect = action === "reconnect";
           setDriveSaveConfirmation(null);
           if (reconnect && !authReady) requestAdvancedFeature("drive");
+          else if (reconnect) { setSettingsInitialSection("storage"); setShowSettings(true); }
           else {
             setShowDriveLibrary(true);
             if (action === "review") void refreshGoogleDrive();
@@ -15778,7 +15878,7 @@ function PublicSharedViewer({ incoming, preview = false, onProtectedEdit = null 
   };
   return <main ref={viewerRef} className="public-share-viewer">
     <header>
-      <div className="public-share-brand" aria-label="Infinite Studio"><StudioBrandMark /></div>
+      <div className="public-share-brand" aria-label="Infinite Studio"><StudioWordmark /></div>
       <strong className="public-share-title" title={state.name || "分享的工作檔"} data-l10n-ignore={state.name ? true : undefined}>{state.name || "分享的工作檔"}</strong>
       <div className="public-share-actions"><span><span>僅檢視</span>{preview ? <span> · 模擬資料</span> : null}</span><button className="primary-button" type="button" onClick={openEditor}>{sharedViewerEditorLabel(viewerSessionStatus, state.status)}</button></div>
     </header>
@@ -15904,7 +16004,7 @@ function DriveRecoveryPreview() {
     primaryStorageTarget="drive" localBoards={[record]} syncJobs={[]} switchFailure=""
     pendingLocalOpen={{ id: record.id }} pendingDriveOpen={null} backupBusy={false} backupError={notice}
     onBackupAndOpen={() => setNotice("本機介面預覽，不會儲存或切換真正的工作檔。")}
-    onOpenLocal={noop} onOpenFile={noop} onOpenStorageSettings={noop} onOverwriteRemote={noop}
+    onOpenLocal={noop} onOpenDriveCopy={noop} onOpenFile={noop} onOpenStorageSettings={noop} onOverwriteRemote={noop}
     onRecoverRemote={noop} onRefresh={noop} onRename={noop} onSaveCopy={noop} onClose={noop} />;
 }
 

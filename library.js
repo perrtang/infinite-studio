@@ -7,10 +7,6 @@ function newestTimestamp(...values) {
     .sort((a, b) => b.localeCompare(a))[0] || "";
 }
 
-function linkedBoardIdForFile(fileId, links) {
-  return Object.entries(links || {}).find(([, link]) => link?.fileId === fileId)?.[0] || "";
-}
-
 function syncJobCoveredByLink(job, link) {
   if (!job || !link) return false;
   const snapshotRevision = Number(job.snapshotRevision || job.board?.revision || 0);
@@ -30,16 +26,14 @@ export function moodboardLibraryStatus(item) {
   if (item.local && item.remote) {
     const linkedVersion = String(item.link?.version || "");
     const remoteVersion = String(item.remote?.version || "");
-    if (linkedVersion && remoteVersion && linkedVersion !== remoteVersion) return "needs-review";
+    if (!item.remote.id || item.link?.fileId !== item.remote.id || !linkedVersion || !remoteVersion) return "unverified";
+    if (linkedVersion !== remoteVersion) return "needs-review";
     const localRevision = Number(item.local?.revision ?? item.local?.board?.revision ?? 0);
     const syncedRevision = Number(item.link?.syncedRevision ?? 0);
     const localUpdatedAt = String(item.local?.updatedAt || item.local?.board?.updatedAt || "");
     const syncedUpdatedAt = String(item.link?.syncedUpdatedAt || "");
-    const hasSyncFingerprint = Boolean(syncedUpdatedAt) || syncedRevision > 0;
-    if (hasSyncFingerprint && (
-      localRevision !== syncedRevision
-      || (syncedUpdatedAt && localUpdatedAt && localUpdatedAt !== syncedUpdatedAt)
-    )) return "local-changed";
+    if (!syncedUpdatedAt || !localUpdatedAt || item.link.syncedRevision == null) return "unverified";
+    if (localRevision !== syncedRevision || localUpdatedAt !== syncedUpdatedAt) return "local-changed";
     return "synced";
   }
   if (item.local && item.linkedFileId) return "linked";
@@ -68,19 +62,28 @@ export function mergeMoodboardLibrary({ localBoards = [], remoteFiles = [], sync
     });
   }
 
+  // A copied file can retain the original board ID. Prefer the actual Drive
+  // binding and keep additional files addressable without rebinding that ID.
+  const bindings = new Map(Object.entries(links).filter(([, link]) => link?.fileId).map(([id, link]) => [link.fileId, id]));
+  const seen = new Set();
   for (const remote of remoteFiles) {
-    const boardId = String(remote?.boardId || linkedBoardIdForFile(remote?.id, links));
-    const key = boardId || `remote:${remote.id}`;
+    if (!remote?.id || seen.has(remote.id)) continue;
+    seen.add(remote.id);
+    const boardId = String(bindings.get(remote.id) || remote.boardId || "");
+    const boundId = links[boardId]?.fileId;
+    const copyOnly = Boolean(boardId && (items.get(boardId)?.remote || (boundId && boundId !== remote.id)));
+    const key = boardId && !copyOnly ? boardId : `remote:${remote.id}`;
     const existing = items.get(key);
     const name = String(existing?.name || remote.name || "未命名 Infinite Studio").replace(/\.(?:studio|moodboard)$/i, "");
     items.set(key, {
-      key: boardId ? `board:${boardId}` : `remote:${remote.id}`,
-      boardId,
+      key: boardId && !copyOnly ? `board:${boardId}` : `remote:${remote.id}`,
+      copyOnly,
+      boardId: copyOnly ? "" : boardId,
       name,
       local: existing?.local || null,
       remote,
-      syncJob: existing?.syncJob || (boardId ? jobsByBoard.get(boardId) : null) || null,
-      link: existing?.link || (boardId ? links?.[boardId] : null) || null,
+      syncJob: copyOnly ? null : jobsByBoard.get(boardId) || null,
+      link: copyOnly ? null : links[boardId] || null,
       linkedFileId: String(remote.id || existing?.linkedFileId || ""),
       updatedAt: newestTimestamp(existing?.updatedAt, remote.modifiedTime, remote.createdTime),
     });

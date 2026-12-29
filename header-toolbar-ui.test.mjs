@@ -24,6 +24,7 @@ test("insert actions share an accessible compact menu while text stays direct", 
     assert.ok(main.includes(label));
   }
   assert.match(main, /onMenuKeyDown[\s\S]*?event\.key === "Escape"/);
+  assert.equal(main.match(/activate\(onChooseImage\)/g)?.length, 1);
   assert.doesNotMatch(main, /className="insert-tool-label"/);
   assert.doesNotMatch(main, /className="insert-tool-chevron"/);
   assert.match(styles, /\.insert-tool \{[\s\S]*min-width: 34px;[\s\S]*padding: 0;/);

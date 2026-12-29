@@ -15,7 +15,7 @@ test("Moodboard library merges local and Drive records by board identity", () =>
   });
 
   assert.equal(items.length, 3);
-  assert.equal(items.find((item) => item.boardId === "board-1").status, "synced");
+  assert.equal(items.find((item) => item.boardId === "board-1").status, "unverified");
   assert.equal(items.find((item) => item.boardId === "board-2").status, "local-only");
   assert.equal(items.find((item) => item.boardId === "board-3").status, "remote-only");
 });
@@ -75,7 +75,7 @@ test("legacy Drive links merge files that predate boardId app properties", () =>
     links: { "board-legacy": { fileId: "drive-legacy" } },
   });
   assert.equal(item.boardId, "board-legacy");
-  assert.equal(item.status, "synced");
+  assert.equal(item.status, "unverified");
 });
 
 test("a Drive version newer than the last linked version needs review", () => {
@@ -101,4 +101,25 @@ test("local edits after the last Drive sync are never reported as synced", () =>
     },
   });
   assert.equal(item.status, "local-changed");
+});
+
+test("a board ID or matching version number cannot prove sync with a different Drive file", () => {
+  const localBoards = [{ id: "a", name: "Original", revision: 2, updatedAt: "2026-10-01" }];
+  const links = { a: { fileId: "bound", version: "3", syncedUpdatedAt: "2026-10-01", syncedRevision: 2 } };
+  const file = { boardId: "a", id: "bound", name: "Original.studio", version: "3" };
+  const copy = { ...file, id: "another", name: "Alternate.studio" };
+  for (const remoteFiles of [[copy, file], [file, copy], [file, copy, copy]]) {
+    const rows = mergeMoodboardLibrary({ localBoards, remoteFiles, links });
+    assert.equal(rows.length, 2);
+    assert.equal(rows.find(x => x.status === "synced").remote.id, "bound");
+    const other = rows.find(x => x.copyOnly);
+    assert.equal(other.remote.id, "another");
+    assert.equal(other.name, "Alternate");
+    assert.equal(other.link, null);
+    assert.equal(other.local, null);
+  }
+  for (const link of [{}, { fileId: "bound", version: "3" }, { ...links.a, version: "" }]) {
+    const [row] = mergeMoodboardLibrary({ localBoards, remoteFiles: [file], links: { a: link } });
+    assert.equal(row.status, "unverified");
+  }
 });

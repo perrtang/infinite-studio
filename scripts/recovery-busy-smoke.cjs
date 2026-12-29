@@ -47,7 +47,7 @@ window.__storageQA = {
     updateStoragePreferences((s) => ({ ...s, autoSave: true }));
     setDriveSession((s) => ({ ...s, connected: true, status: 'ready', busy: false }));
   },
-  download: () => saveBoardFile(true),
+  download: downloadBoardBackup,
   versions: () => listVersions(boardRef.current.id),
   dismissStartup: finishStartup,
   hideLocalPrompt: () => setShowLocalFileLocation(false),
@@ -140,7 +140,7 @@ export const uploadGoogleDriveMoodboard = async (token, options) => {
     await page.setViewportSize({ width, height: 900 });
     await seed();
     await page.locator('.topbar-save-button').waitFor({ state: 'visible' });
-    assert.equal(await page.locator('.topbar-save-button').innerText(), '更新至雲端');
+    assert.equal(await page.locator('.topbar-save-button').getAttribute('aria-label'), '更新至雲端');
     await page.screenshot({ path: out + '/desktop-workspace.png' });
 
     await seed();

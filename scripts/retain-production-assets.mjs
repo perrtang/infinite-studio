@@ -1,17 +1,20 @@
-import { access, mkdir, readFile, writeFile } from "node:fs/promises";
+import { access, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 const productionBase = new URL(process.env.PRODUCTION_BASE_URL || "https://infinite.petfashion.tw/");
 const outputRoot = path.resolve(process.env.DIST_DIR || "dist");
 const manifestName = "asset-compat-manifest.json";
-const assetPattern = /(?:https?:\/\/[^"'`()\s]+)?\/?assets\/[A-Za-z0-9._/-]+\.(?:css|js|wasm)/g;
+// Vite uses root paths in the entry/manifest, but relative specifiers for
+// static imports, lazy imports, re-exports and URLs in emitted chunks.
+const assetPattern = /(?:["'\x60(])((?:https?:\/\/[^/"'\x60()\s]+\/assets\/|\/?assets\/|(?:\.\.?\/)+)[A-Za-z0-9._/-]+\.(?:css|js|wasm))(?=["'\x60)])/g;
+const fetchOptions = { redirect: "error", headers: { "cache-control": "no-cache, no-store" } };
 const maximumAssets = 240;
 
-function normalizedAssetPath(value) {
+function normalizedAssetPath(value, base = productionBase) {
   try {
-    const url = new URL(value, productionBase);
+    const url = new URL(value, base);
     if (url.origin !== productionBase.origin || !url.pathname.startsWith("/assets/")) return "";
-    if (!/\.(?:css|js|wasm)$/.test(url.pathname)) return "";
+    if (url.search || url.hash || !/^\/assets\/[A-Za-z0-9._/-]+\.(?:css|js|wasm)$/.test(url.pathname)) return "";
     return url.pathname.slice(1);
   } catch {
     return "";
@@ -24,7 +27,7 @@ async function exists(filename) {
 
 async function fetchText(url, required = false) {
   try {
-    const response = await fetch(url, { headers: { "cache-control": "no-cache, no-store" } });
+    const response = await fetch(url, fetchOptions);
     if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
     return await response.text();
   } catch (error) {
@@ -33,9 +36,9 @@ async function fetchText(url, required = false) {
   }
 }
 
-function collectAssetReferences(source, target) {
+function collectAssetReferences(source, target, parent = productionBase) {
   for (const match of String(source || "").matchAll(assetPattern)) {
-    const asset = normalizedAssetPath(match[0]);
+    const asset = normalizedAssetPath(match[1], match[1].startsWith(".") ? parent : productionBase);
     if (asset) target.add(asset);
   }
 }
@@ -59,36 +62,34 @@ if (previousManifestText) {
 }
 
 for (const asset of discovered) {
-  if (retained.size >= maximumAssets) throw new Error(`正式站資產超過保留上限 ${maximumAssets}，請先檢查相容清單。`);
   const destination = path.join(outputRoot, asset);
-  if (await exists(destination)) continue;
-  const response = await fetch(new URL(asset, productionBase), { headers: { "cache-control": "no-cache, no-store" } });
-  if (!response.ok) {
-    console.warn(`略過已不存在的正式站資產：${asset}（${response.status}）`);
-    continue;
-  }
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  await mkdir(path.dirname(destination), { recursive: true });
-  await writeFile(destination, bytes);
-  retained.add(asset);
-  if (/\.(?:css|js)$/.test(asset)) collectAssetReferences(new TextDecoder().decode(bytes), discovered);
-}
-
-const localAssets = new Set();
-try {
-  const viteManifest = JSON.parse(await readFile(path.join(outputRoot, ".vite/manifest.json"), "utf8"));
-  for (const item of Object.values(viteManifest)) {
-    for (const entry of [item.file, ...(item.css || []), ...(item.assets || []), ...(item.dynamicImports || [])]) {
-      const asset = normalizedAssetPath(entry);
-      if (asset) localAssets.add(asset);
+  const url = new URL(asset, productionBase);
+  if (!(await exists(destination))) {
+    if (retained.size >= maximumAssets) throw new Error(`正式站資產超過保留上限 ${maximumAssets}，請先檢查相容清單。`);
+    const response = await fetch(url, fetchOptions);
+    if (!response.ok) {
+      if (response.status !== 404 && response.status !== 410) throw new Error(`無法保留 ${asset}（${response.status}）`);
+      console.warn(`略過已不存在的正式站資產：${asset}（${response.status}）`);
+      continue;
     }
+    if (response.headers.get("content-type")?.includes("text/html")) throw new Error(`資產回傳非預期 HTML：${asset}`);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    await mkdir(path.dirname(destination), { recursive: true });
+    await writeFile(destination, bytes, { flag: "wx" });
+    retained.add(asset);
   }
-} catch {
-  // The normal production build may not emit a Vite manifest; retained assets are still recorded below.
+  // A shared hash may already exist locally. Still traverse its dependencies.
+  if (/\.(?:css|js)$/.test(asset)) collectAssetReferences(await readFile(destination, "utf8"), discovered, url);
 }
 
-for (const asset of discovered) {
-  if (await exists(path.join(outputRoot, asset))) localAssets.add(asset);
+// Inventory the actual files, including lazy chunks invisible to the previous
+// homepage. Vite's optional manifest is disabled for the normal Pages build.
+const localAssets = new Set();
+for (const file of await readdir(path.join(outputRoot, "assets"), { recursive: true, withFileTypes: true })) {
+  if (!file.isFile()) continue;
+  const relative = path.relative(outputRoot, path.join(file.parentPath, file.name)).split(path.sep).join("/");
+  const asset = normalizedAssetPath(relative);
+  if (asset) localAssets.add(asset);
 }
 
 await writeFile(path.join(outputRoot, manifestName), `${JSON.stringify({

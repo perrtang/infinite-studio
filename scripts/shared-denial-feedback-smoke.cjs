@@ -17,7 +17,7 @@ const { chromium } = require('playwright');
         const download = 'const { downloadCurrentGoogleDriveMoodboard } = await loadDriveRuntime();';
         const anchor = 'const hasBlockingDialog = Boolean(';
         assert(body.includes(download) && body.includes(anchor));
-        body = body.replace(download, `if (window.__qaDeny) throw Object.assign(new Error('test denial'), { status: 404 });\n${download}`);
+        body = body.replaceAll(download, `if (window.__qaDeny) throw Object.assign(new Error('test denial'), { status: 404 });\n${download}`);
         body = body.replace(anchor, `window.__qaOpenDenied = () => { window.__qaDeny = true; initialDriveShareRef.current = {fileId:'qa-shared-file',resourceKey:''}; driveTokenRef.current = {accessToken:'test',expiresAt:Date.now()+60000}; setShowCollaboration(true); void openIncomingDirectly(); };\n${anchor}`);
         return route.fulfill({ response, body });
       });

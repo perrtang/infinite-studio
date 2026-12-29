@@ -9,8 +9,9 @@ test("file menu consolidates file, output, and management actions", () => {
   assert.match(main, /function FileMenu\(/);
   assert.match(main, /下載本機副本…/);
   assert.match(main, /匯出瀏覽器版（HTML）/);
-  assert.match(main, /匯出選取素材…/);
-  assert.match(main, /輸出選取合成圖…/);
+  const menu = main.slice(main.indexOf("function FileMenu("), main.indexOf("function AccountMenu("));
+  assert.doesNotMatch(menu, /onExportObjects|onOutputComposition|onToggleGuidesLocked|onOpenAbout/);
+  assert.match(main, /className="export-dock"[\s\S]*匯出素材[\s\S]*輸出合成圖/);
   assert.match(main, /分享與共同編輯/);
   assert.match(main, /鎖定所有輔助導引線/);
   assert.match(main, /解除鎖定所有輔助導引線/);
@@ -51,9 +52,9 @@ test("file menu supports keyboard navigation, escape recovery, and disabled outp
   assert.match(main, /querySelectorAll\('\[role="menuitem"\]:not\(:disabled\)'\)/);
   assert.match(main, /\['ArrowDown', 'ArrowUp', 'Home', 'End'\]/);
   assert.match(main, /event\.stopImmediatePropagation\(\)/);
-  assert.match(main, /disabled=\{!canExportObjects\}/);
-  assert.match(main, /disabled=\{!canOutputComposition\}/);
-  assert.match(main, /guideControlsDisabled=\{cloudReadOnly \|\| sourceModeActive\}/);
+  assert.match(main, /disabled=\{!exportCount \|\| isExporting/);
+  assert.match(main, /disabled=\{!compositionCount/);
+  assert.match(main, /disabled=\{readOnly\}\s+onClick=\{onToggleGuidesLocked\}/);
 });
 
 test("header keeps the file menu visible on mobile without restoring scattered file actions", () => {

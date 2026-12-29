@@ -1,9 +1,9 @@
 {
   "product": "Infinite Studio",
   "channel": "stable",
-  "version": "0.56.89",
-  "releasedAt": "2026-12-05",
-  "summary": "更新 Infinite studio 字標，支援深色與淺色介面。",
-  "notesUrl": "release-notes/v0.56.89.html",
+  "version": "0.57.0",
+  "releasedAt": "2026-12-30",
+  "summary": "工作區重新編排，簡化選單、圖層與輸出操作，改善窄螢幕與鍵盤導航。",
+  "notesUrl": "release-notes/v0.57.0.html",
   "url": "https://infinite.petfashion.tw/"
 }

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1135" height="100" viewBox="0 0 1135 100" role="img" aria-labelledby="name"><title id="name">INFINITE studio</title>
+<g transform="translate(0 0) scale(1)" fill="#090909"><g fill-rule="evenodd">
+<path transform="translate(0 0)" d="M6 0H24V94L18 100H0V6Z"/>
+<path transform="translate(46 0)" d="M8 0H26L102 68V0H126V92L118 100H100L24 32V100H0V8Z"/>
+<path transform="translate(194 0)" d="M18 0H116L96 20H24V43H95V62H24V100H0V18Z"/>
+<path transform="translate(323 0)" d="M6 0H24V94L18 100H0V6Z"/>
+<path transform="translate(369 0)" d="M8 0H26L102 68V0H126V92L118 100H100L24 32V100H0V8Z"/>
+<path transform="translate(517 0)" d="M6 0H24V94L18 100H0V6Z"/>
+<path transform="translate(557 0)" d="M7 0H114V13L107 20H69V100H45V20H0V7Z"/>
+<path transform="translate(686 0)" d="M8 0H111V20H24V40H103V59H24V80H119L99 100H0V8Z"/>
+<g transform="translate(844.42 9.1) scale(.87 .90)">
+<path transform="translate(0 0)" d="M0 82H12C13 88 18 91 28 91C37 91 41 89 41 84C41 79 37 78 26 77C10 75 2 72 2 60C2 49 11 42 26 42C41 42 50 49 51 60H39C38 55 34 52 26 52C18 52 14 55 14 59C14 63 18 65 30 66C46 68 53 72 53 83C53 95 43 101 27 101C11 101 1 94 0 82Z"/>
+<path transform="translate(59 0)" d="M0 43H10V27H23V43H40V54H23V81Q23 89 31 89H40V100H29Q10 100 10 82V54H0Z"/>
+<path transform="translate(110 0)" d="M0 43H13V74C13 84 17 90 26 90C36 90 42 83 42 73V43H55V100H43V92C39 98 32 101 23 101C8 101 0 92 0 76Z"/>
+<path transform="translate(176 0)" d="M45 21H58V100H46V92C42 98 35 101 26 101C10 101 0 89 0 72C0 54 10 42 26 42C34 42 41 45 45 51ZM29 53C19 53 13 60 13 72C13 83 19 90 29 90C39 90 46 83 46 72C46 60 39 53 29 53Z"/>
+<path transform="translate(249 0)" d="M0 21H13V34H0ZM0 43H13V100H0Z"/>
+<path transform="translate(274 0)" d="M30 42C48 42 60 54 60 72C60 89 48 101 30 101C12 101 0 89 0 72C0 54 12 42 30 42ZM30 53C20 53 13 60 13 72C13 83 20 90 30 90C40 90 47 83 47 72C47 60 40 53 30 53Z"/>
+</g>
+</g></g>
+</svg>

@@ -27,7 +27,7 @@ window.__storageQA = {
     setDriveSharing({ ...EMPTY_DRIVE_SHARING });
     setDriveLoadRecovery(null); setDriveIncomingVersion(null); setPendingTabUpdate(null);
     setDriveSaveConfirmation(null); setShowDriveLibrary(false); setShowStorageLocation(false); setShowLocalFileLocation(false);
-    setShowVersions(false); setLocalSwitchConfirmation(false); setToast(null); finishStartup();
+    setShowSettings(false); setShowVersions(false); setLocalSwitchConfirmation(false); setToast(null); finishStartup();
     await persistBoardLocally(next);
   },
   edit: (name) => applyBoard((s) => ({ ...s, name })),
@@ -38,6 +38,14 @@ window.__storageQA = {
   restore: restoreBeforeDriveLoad,
   close: closeDriveLibrary,
   library: () => setShowDriveLibrary(true),
+  showVariants: () => {
+    const local = boardRef.current;
+    const remote = { ...window.__driveMock.metadata, version: '2', resourceKey: 'mock-resource' };
+    window.__driveMock.metadata = remote;
+    setLocalBoards([{id:local.id, board:local, name:local.name, revision:local.revision}]);
+    setDriveSession(s => ({...s, files:[remote]}));
+    setShowDriveLibrary(true);
+  },
   enableSyncQueue: () => updateDriveSettings((s) => ({ ...s, autoSync: true })),
   queueCurrent: () => enqueueSync(boardRef.current),
   chooseLocal: () => choosePrimaryStorageTarget('local'),
@@ -47,7 +55,7 @@ window.__storageQA = {
     updateStoragePreferences((s) => ({ ...s, autoSave: true }));
     setDriveSession((s) => ({ ...s, connected: true, status: 'ready', busy: false }));
   },
-  download: () => saveBoardFile(true),
+  download: downloadBoardBackup,
   versions: () => listVersions(boardRef.current.id),
   dismissStartup: finishStartup,
   hideLocalPrompt: () => setShowLocalFileLocation(false),
@@ -67,7 +75,7 @@ export const listGoogleDriveMoodboards = async () => { await gate('list'); retur
 export const listGoogleDriveRevisions = async () => [];
 export const getGoogleDriveFile = async () => { await gate('metadata'); return copy(state().metadata); };
 export const downloadGoogleDriveMoodboard = async () => { const content = JSON.stringify(state().board); await gate('download'); return content; };
-export const downloadCurrentGoogleDriveMoodboard = async () => { const content = JSON.stringify(state().board); const metadata = copy(state().metadata); await gate('download'); return { content, metadata }; };
+export const downloadCurrentGoogleDriveMoodboard = async (_token, id, { signal, resourceKey } = {}) => { state().signal = signal; state().resourceKey = resourceKey; const content = JSON.stringify(state().board); const metadata = copy(state().metadata); await gate('download'); return { content, metadata }; };
 export const uploadGoogleDriveMoodboard = async (token, options) => {
   await gate('upload');
   if (options.signal.aborted) throw Object.assign(new Error('cancelled'), { name: 'AbortError' });
@@ -113,6 +121,9 @@ export const uploadGoogleDriveMoodboard = async (token, options) => {
       const response = await route.fetch();
       let body = await response.text();
       assert(body.includes('const hasBlockingDialog = Boolean('), 'test injection anchor must exist');
+      const stage = "await upsertLocalBoard(next);";
+      assert(body.includes(stage));
+      body = body.replace(stage, "if (window.__driveMock?.copyFailure) throw new DOMException(\"No room\", \"QuotaExceededError\"); " + stage);
       for (const [anchor, injected] of [
         ['const persistBoardLocally = useCallback((snapshot) => {', 'if (window.__driveMock?.localFailure) return Promise.reject(new Error("Simulated local recovery failure"));'],
         ['const refreshLocalLibrarySummary = useCallback(async () => {', 'if (window.__driveMock?.gates.localSummary) await new Promise((resolve) => { window.__driveMock.gates.localSummary = resolve; });'],
@@ -125,6 +136,12 @@ export const uploadGoogleDriveMoodboard = async (token, options) => {
     return route.continue();
   });
   const page = await context.newPage();
+  const resize = async ({ width, height }) => {
+    await page.setViewportSize({ width, height });
+    await page.waitForFunction(([w, h]) => innerWidth === w && innerHeight === h, [width, height]);
+    // The media queries, ResizeObserver and React layout commit on consecutive frames.
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  };
   page.on('pageerror', (error) => errors.push(error.message));
   const results = [];
   const record = (name) => { results.push(name); console.log('PASS ' + name); };
@@ -138,8 +155,55 @@ export const uploadGoogleDriveMoodboard = async (token, options) => {
     await page.waitForFunction(() => window.__storageQA?.hydrated);
     await seed();
     await page.locator('.topbar-save-button').waitFor({ state: 'visible' });
-    assert.equal(await page.locator('.topbar-save-button').innerText(), '更新至雲端');
+    assert.equal(await page.locator('.topbar-save-button').getAttribute('aria-label'), '更新至雲端');
     await page.screenshot({ path: out + '/desktop-workspace.png' });
+
+    // A cloud variant with the same internal board ID must open as a separate board.
+    const compare = page.getByRole('button', { name: '開啟雲端副本', exact: true });
+    const showVariants = () => page.evaluate(() => window.__storageQA.showVariants());
+    await showVariants();
+    await gate('download');
+    await compare.click({ timeout: 5000 });
+    await waitGate('download');
+    assert(await page.getByRole('button', { name:'開啟中…' }).isDisabled());
+    await page.keyboard.press('Escape');
+    await page.getByRole('dialog').waitFor({ state: 'detached' });
+    assert.equal(await page.evaluate(() => window.__driveMock.signal.aborted), true);
+    assert.equal(await page.evaluate(() => window.__driveMock.resourceKey), 'mock-resource');
+    await showVariants();
+    await release('download');
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+    assert.equal((await state()).board.id, 'qa-board');
+    assert.equal((await state()).board.name, '編輯中的 Moodboard');
+    assert(await compare.isVisible(), 'a stale read cannot close a reopened dialog');
+    const recents = () => page.evaluate(() => localStorage.getItem('infinite-studio-recent-files-v1'));
+    const originalRecent = await recents();
+    await page.evaluate(() => { window.__driveMock.copyFailure = true; });
+    await compare.click();
+    await page.getByText(/無法儲存雲端副本/).waitFor({timeout:5000});
+    assert.equal((await state()).board.id, 'qa-board');
+    assert.equal(await recents(), originalRecent);
+    assert.equal(await page.locator('.toast-success').count(), 0);
+    await page.evaluate(() => { window.__driveMock.copyFailure = false; });
+    record('Failed copy storage leaves the outgoing canvas, recents and original Drive file intact and supports retry');
+    await resize({ width: 320, height: 730 });
+    const compareBox = await compare.boundingBox();
+    const statusText = await page.locator(".drive-status-panel > div").boundingBox();
+    assert(statusText.width >= 140, "Drive status keeps a readable text column");
+    assert(compareBox && compareBox.x >= 0 && compareBox.x + compareBox.width <= 320 && compareBox.height >= 44, JSON.stringify(compareBox));
+    await page.screenshot({ path: out + '/compare.png' });
+    await compare.click();
+    await page.getByRole('dialog').waitFor({ state: 'detached', timeout: 5000 });
+    const openedCopy = await state();
+    assert.notEqual(openedCopy.board.id, 'qa-board');
+    assert.match(openedCopy.board.name, /雲端內容.*雲端副本/);
+    assert.equal(openedCopy.links[openedCopy.board.id], undefined);
+    assert.equal(openedCopy.links['qa-board'].fileId, 'qa-file');
+    assert.equal(await page.evaluate(() => window.__driveMock.uploads.length), 0);
+    assert.match(await page.locator('.toast.is-in-header').innerText(), /已開啟雲端副本/);
+    await resize({ width: 1440, height: 1000 });
+    record('Opening a different Drive version supports cancellation, keeps the original linked, and never uploads');
+    await seed();
 
     // Real button -> conflict -> one explicit decision -> current canvas uploaded.
     await page.evaluate(() => { window.__driveMock.metadata.version = '2'; window.__driveMock.metadata.headRevisionId = 'h2'; });
@@ -207,12 +271,12 @@ export const uploadGoogleDriveMoodboard = async (token, options) => {
       assert.equal(await page.evaluate(() => window.__driveMock.uploads.length), 0);
       if (failure.code === 'drive/quota') {
         for (const width of [1440, 390, 320]) {
-          await page.setViewportSize({ width, height: 844 });
+          await resize({ width, height: 844 });
           await page.screenshot({ path: out + '/failure-' + width + '.png' });
           const dialog = await page.getByRole('dialog').boundingBox();
           assert(dialog.x >= 0 && dialog.x + dialog.width <= width);
         }
-        await page.setViewportSize({ width: 1440, height: 1000 });
+        await resize({ width: 1440, height: 1000 });
         await page.evaluate(() => { delete window.__driveMock.failure; });
         await page.getByRole('button', { name: '再次以目前內容更新', exact: true }).click();
         await page.locator('.drive-save-confirmation').waitFor({ state: 'detached' });
@@ -300,19 +364,26 @@ export const uploadGoogleDriveMoodboard = async (token, options) => {
         else window.__driveMock.failure = { code };
       }, failure);
       await page.getByRole('button', { name: '以目前內容更新', exact: true }).click();
-      await page.getByRole('button', { name: '前往下載本機備份', exact: true }).waitFor();
+      await page.getByRole('button', { name: '下載本機備份', exact: true }).waitFor();
       assert.match(await page.locator('.drive-save-feedback').innerText(), /本機復原副本也未完成/);
       assert.match(await page.locator('.drive-save-feedback').innerText(), /不要關閉目前分頁/);
       assert.doesNotMatch(await page.locator('.drive-save-feedback').innerText(), /已保存|已保留|安全保存/);
       if (failure === 'drive/verification') {
-        await page.setViewportSize({ width: 320, height: 844 });
+        await resize({ width: 320, height: 844 });
         await page.screenshot({ path: out + '/mobile-local-recovery-warning.png' });
       }
-      await page.getByRole('button', { name: '前往下載本機備份', exact: true }).click();
-      await page.getByRole('button', { name: '下載 `.studio` 備份', exact: true }).waitFor();
+      const backup = page.waitForEvent('download');
+      await page.getByRole('button', { name: '下載本機備份', exact: true }).click();
+      const downloaded = await backup;
+      assert.match(downloaded.suggestedFilename(), /\.studio$/);
+      const saved = JSON.parse(await fs.readFile(await downloaded.path(), 'utf8'));
+      assert.equal(saved.name, '編輯中的 Moodboard');
+      assert.equal(saved.objects[0].id, 'qa-shape');
       assert.equal(await page.getByRole('dialog').count(), 1);
+      assert.match(await page.locator('.drive-save-feedback').innerText(), /不要關閉目前分頁/);
+      assert.equal((await state()).prefs.targets['qa-board'], 'drive');
       assert.equal((await state()).board.name, '編輯中的 Moodboard');
-      await page.setViewportSize({ width: 1440, height: 1000 });
+      await resize({ width: 1440, height: 1000 });
     }
     record('Combined local recovery and cloud failures preserve both warnings and expose a local backup path');
 
@@ -427,10 +498,11 @@ export const uploadGoogleDriveMoodboard = async (token, options) => {
     record('Changed cloud metadata prompts an explicit load choice and never auto-replaces canvas');
 
     for (const width of [390, 320]) {
-      await page.setViewportSize({ width, height: 844 });
+      await resize({ width, height: 844 });
       await page.screenshot({ path: out + '/mobile-' + width + '-workspace.png' });
       const size = await page.locator('.topbar-save-button').boundingBox();
-      assert(size.width >= 44 && size.height >= 44, 'mobile save target >= 44px');
+      console.log('mobile save', width, size);
+      assert(size.width >= 44 && size.height >= 44, 'mobile save target >= 44px at ' + width + ': ' + JSON.stringify(size));
       assert(size.x >= 0 && size.x + size.width <= width, 'save fits mobile viewport');
       await page.locator('.topbar-save-button').click();
       await page.getByRole('button', { name: '以目前內容更新', exact: true }).waitFor();
