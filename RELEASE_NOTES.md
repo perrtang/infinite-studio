@@ -4,6 +4,8 @@ Every stable release from v0.51.0 onward must include a version-matched public r
 
 ## Releases
 
+- [v0.57.3](./public/release-notes/v0.57.3.html) — align shared-view branding and sweep a single full-width line across startup.
+
 - [v0.57.2](./public/release-notes/v0.57.2.html) — use the INFINITE symbol as the browser tab icon.
 
 - [v0.57.1](./public/release-notes/v0.57.1.html) — use the horizontal Studio mark in the toolbar and the stacked mark on startup and sign-in.

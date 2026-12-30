@@ -7523,7 +7523,7 @@ function SettingsModal({
               </div>
               <div className="settings-version-row">
                 <div className="settings-version-identity">
-                  <span aria-hidden="true">∞</span>
+                  <StudioWordmark layout="symbol" />
                   <div><strong>{APP_VERSION_LABEL}</strong><small>發布日期 {APP_RELEASE_DATE} · 穩定版頻道</small></div>
                 </div>
                 <button className="primary-button" type="button" disabled={updateCheck.status === "checking"} onClick={onCheckForUpdates}>
@@ -7746,10 +7746,10 @@ function ExportDownloadModal({ downloads, canPickDirectory, isExporting, onExpor
 const studioMarks = {
   horizontal: ["INFINITE-Studio-horizontal.svg", 1444, 134],
   vertical: ["INFINITE-Studio-vertical.svg", 1122, 432],
-  wordmark: ["infinite-studio-b3.svg", 1135, 100],
+  symbol: ["infinite-c.svg", 256, 256],
 };
 
-function StudioWordmark({ layout = "wordmark" }) {
+function StudioWordmark({ layout = "horizontal" }) {
   const [file, width, height] = studioMarks[layout];
   return <img className="brand-wordmark" width={width} height={height} src={`${import.meta.env.BASE_URL}brand/${file}`} alt="" />;
 }
@@ -7773,7 +7773,6 @@ function StartupSequence({ onComplete }) {
       }}
     >
       <div className="startup-grid" aria-hidden="true" />
-      <div className="startup-scan" aria-hidden="true" />
       <div className="startup-frame startup-frame-top" aria-hidden="true" />
       <div className="startup-frame startup-frame-right" aria-hidden="true" />
       <div className="startup-frame startup-frame-bottom" aria-hidden="true" />
@@ -15888,6 +15887,20 @@ function App({ initialProtectedShare = null }) {
 function PublicSharedViewer({ incoming, preview = false, onProtectedEdit = null }) {
   const { locale } = useInterfaceLocale();
   const viewerRef = useRef(null);
+  const [preference] = useState(() => {
+    try { return loadInterfaceModePreference(window.localStorage); }
+    catch { return "system"; }
+  });
+  const [systemMode, setSystemMode] = useState(currentSystemInterfaceMode);
+  useEffect(() => {
+    const query = window.matchMedia?.("(prefers-color-scheme: dark)");
+    const refresh = () => setSystemMode(currentSystemInterfaceMode());
+    query?.addEventListener("change", refresh);
+    return () => query?.removeEventListener("change", refresh);
+  }, []);
+  const mode = resolveInterfaceMode(preference, systemMode === "dark");
+  const viewerStyle = useMemo(() =>
+    interfaceThemeCssVariables(resolveInterfaceThemeForMode(BUILT_IN_THEMES[0], mode)), [mode]);
   useLayoutEffect(() => {
     applyLocalizedDocumentMetadata(locale);
     return localizeInterfaceDom(viewerRef.current, locale);
@@ -15932,9 +15945,9 @@ function PublicSharedViewer({ incoming, preview = false, onProtectedEdit = null 
     if (onProtectedEdit) { onProtectedEdit(state.status !== "error"); return; }
     window.location.assign(sharedEditorUrl(window.location.href, { requestEdit: state.status !== "error" }));
   };
-  return <main ref={viewerRef} className="public-share-viewer">
+  return <main ref={viewerRef} className="public-share-viewer" data-interface-mode={mode} style={viewerStyle}>
     <header>
-      <div className="public-share-brand" aria-label="Infinite Studio"><StudioWordmark /></div>
+      <div className="public-share-brand" role="img" aria-label="Infinite Studio"><StudioWordmark layout="horizontal" /></div>
       <strong className="public-share-title" title={state.name || "分享的工作檔"} data-l10n-ignore={state.name ? true : undefined}>{state.name || "分享的工作檔"}</strong>
       <div className="public-share-actions"><span><span>僅檢視</span>{preview ? <span> · 模擬資料</span> : null}</span><button className="primary-button" type="button" onClick={openEditor}>{sharedViewerEditorLabel(viewerSessionStatus, state.status)}</button></div>
     </header>

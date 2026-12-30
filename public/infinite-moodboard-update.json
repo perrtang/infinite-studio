@@ -1,9 +1,9 @@
 {
   "product": "Infinite Studio",
   "channel": "stable",
-  "version": "0.57.2",
+  "version": "0.57.3",
   "releasedAt": "2026-12-31",
-  "summary": "瀏覽器分頁改用新版 ∞ 圖示，配合深淺模式切換顏色。",
-  "notesUrl": "release-notes/v0.57.2.html",
+  "summary": "公開分享與關於頁採用新版標誌。開場改為全寬細實線由上掃到底。",
+  "notesUrl": "release-notes/v0.57.3.html",
   "url": "https://infinite.petfashion.tw/"
 }
