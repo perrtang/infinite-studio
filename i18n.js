@@ -177,6 +177,7 @@ const EN_EXACT = Object.freeze({
   "我的工作檔": "My projects",
   "搜尋我的工作檔": "Search my projects",
   "新增工作檔": "New project",
+  "已新增，原檔保留": "New file. Original kept.",
   "建立空白工作檔": "Create a blank project",
   "正在建立工作檔…": "Creating project…",
   "無法建立；目前畫面未受影響，請確認儲存狀態後重試。": "Could not create the project. Your current canvas is unchanged; check its save status and try again.",

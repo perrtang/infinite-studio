@@ -13,6 +13,7 @@ import {
   preserveGoogleDriveResourceKey,
   sharedEditorUrl,
   sharedViewerEditorLabel,
+  workspaceUrlAfterSwitch,
 } from "./drive-share.js";
 import { linkDriveFile } from "./drive-state.js";
 import {
@@ -195,4 +196,17 @@ test("switching to editing preserves the exact shared file and resource key", ()
   const errorPath = new URL(sharedEditorUrl(url.href, {requestEdit:false}));
   assert.equal(errorPath.searchParams.get("driveFile"), "shared_file_123456");
   assert.equal(errorPath.searchParams.has("requestEdit"), false);
+});
+
+test("committing another workspace drops only outgoing share parameters and never publishes a new file id", () => {
+  const base = "https://example.test/studio/?lang=en&view=wide";
+  const direct = base + "&driveFile=first_file_123&resourceKey=original&sharedEdit=1&requestEdit=1#panel";
+  const locked = base + "&lockedShare=opaque&sharedEdit=1&requestEdit=1#panel";
+  assert.equal(workspaceUrlAfterSwitch(direct, "first_file_123"), direct);
+  assert.equal(workspaceUrlAfterSwitch(locked, "first_file_123", "first_file_123"), locked);
+  for (const source of [direct, locked]) {
+    assert.equal(workspaceUrlAfterSwitch(source), base + "#panel");
+    assert.equal(workspaceUrlAfterSwitch(source, "other_file_456", "first_file_123"), base + "#panel");
+  }
+  assert.equal(workspaceUrlAfterSwitch(base, "other_file_456"), base);
 });

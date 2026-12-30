@@ -28,6 +28,13 @@ const assert = require('node:assert/strict');
       } else assert.equal(result.content, 'none');
       await status.getByRole('button', { name: '關閉提示' }).click();
       await status.waitFor({ state: 'hidden' });
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: '主選單', exact: true }).click();
+      await page.getByText('新增工作檔', { exact: true }).click();
+      const created = page.locator('.toast.is-in-header > span').filter({ hasText: '已新增，原檔保留' });
+      await created.waitFor({ timeout: 5000 });
+      assert(await created.evaluate(el => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1),
+        'new document confirmation and original file safety must fit without expanding');
       console.log(`${width}px ${scheme}: PASS`);
       await context.close();
     }

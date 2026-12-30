@@ -250,6 +250,7 @@ import {
   parseGoogleDriveMoodboardLink,
   sharedEditorUrl,
   sharedViewerEditorLabel,
+  workspaceUrlAfterSwitch,
 } from "./drive-share.js";
 import {
   completeMoodboardEmailSignInLink,
@@ -6545,18 +6546,37 @@ function DriveSharingModal({
     error: "無法讀取 Drive 分享權限",
   }[sharing.status] || "正在讀取 Google Drive…";
 
+  const clearPermissionResults = useCallback(() => {
+    // Validation belongs to the draft, not to the last Drive response.
+    if (!inviteEmailInvalid) setInviteFeedback(null);
+    setMemberFeedback(null);
+    setMemberRemovalNotice("");
+    setAccessFeedback(null);
+  }, [inviteEmailInvalid]);
+
+  const recoveringAccess = useRef(false);
+  useLayoutEffect(() => {
+    if (sharing.status === "error" || sharing.status === "authorization-required") {
+      recoveringAccess.current = true;
+    } else if (ready && recoveringAccess.current) {
+      recoveringAccess.current = false;
+      clearPermissionResults();
+    }
+  }, [sharing.status, ready, clearPermissionResults]);
+
   const runPermissionAction = async (key, action) => {
     if (permissionAction) return;
     setPermissionAction(key);
-    if (key === "invite") setInviteFeedback(null);
-    if (key.startsWith("role:")) setMemberFeedback(null);
-    if (key.startsWith("remove:")) { setMemberFeedback(null); setMemberRemovalNotice(""); }
+    if (key === "invite" || key.startsWith("role:") || key.startsWith("remove:")) {
+      // Previous successes can describe a role that is no longer current.
+      clearPermissionResults();
+    }
     if (key === "general" || key === "general-view") { setAccessFeedback(null); setLinkFeedback(null); }
     try {
       const succeeded = await action();
       if (key === "invite") {
         if (succeeded === true) {
-          setInviteFeedback({ ok: true, message: `已授予 ${email.trim()}${role === "editor" ? "編輯" : "檢視"}權限。` });
+          setInviteFeedback({ ok: true, message: `已授予 ${email.trim()} ${role === "editor" ? "編輯" : "檢視"}權限。` });
           setEmail("");
         } else {
           setInviteFeedback({ ok: false, message: succeeded?.message || "未能完成邀請，請確認 Drive 連線後重試。" });
@@ -6688,9 +6708,9 @@ function DriveSharingModal({
                 <div className="drive-member-invite-row">
                   <label>
                     <span className="sr-only">協作者 Email</span>
-                    <input ref={inviteEmailRef} type="email" value={email} onChange={(event) => { setEmail(event.target.value); setInviteFeedback(null); setInviteEmailInvalid(false); }} placeholder="name@example.com" autoComplete="email" aria-invalid={inviteEmailInvalid || undefined} aria-describedby={inviteEmailInvalid ? "drive-invite-feedback" : undefined} />
+                    <input ref={inviteEmailRef} type="email" disabled={permissionAction === "invite"} value={email} onChange={(event) => { setEmail(event.target.value); setInviteFeedback(null); setInviteEmailInvalid(false); }} placeholder="name@example.com" autoComplete="email" aria-invalid={inviteEmailInvalid || undefined} aria-describedby={inviteEmailInvalid ? "drive-invite-feedback" : undefined} />
                   </label>
-                  <select aria-label="新協作者權限" value={role} onChange={(event) => setRole(event.target.value)}>
+                  <select aria-label="新協作者權限" disabled={permissionAction === "invite"} value={role} onChange={(event) => { setRole(event.target.value); if (inviteFeedback?.ok) setInviteFeedback(null); }}>
                     <option value="viewer">檢視者</option>
                     <option value="editor">編輯者</option>
                   </select>
@@ -6786,7 +6806,10 @@ function DriveSharingModal({
               <p className="cloud-collaboration-message">{sharing.message || "已讀取 Google Drive 的最新權限。"}</p>
             </div>
             <div className="cloud-collaboration-actions">
-              <button className="quiet-button" type="button" onClick={onRefresh} disabled={busy}><RefreshCw size={15} />重新整理權限</button>
+              <button className="quiet-button" type="button" onClick={() => {
+                clearPermissionResults();
+                onRefresh();
+              }} disabled={busy || Boolean(permissionAction)}><RefreshCw size={15} />重新整理權限</button>
               {sharing.webViewLink ? <a className="secondary-button" href={sharing.webViewLink} target="_blank" rel="noreferrer"><ExternalLink size={15} />在 Google Drive 開啟</a> : null}
             </div>
           </>
@@ -8705,6 +8728,22 @@ function App({ initialProtectedShare = null }) {
     return token.accessToken;
   }, []);
 
+  // Only detach the outgoing link when the replacement canvas commits. Closing
+  // a modal, failed reads, and background refreshes must leave a retry possible.
+  const commitWorkspaceRoute = useCallback((fileId = "") => {
+    const href = window.location.href;
+    const next = workspaceUrlAfterSwitch(href, fileId, initialProtectedShare?.fileId);
+    if (next !== href) window.history.replaceState(window.history.state, "", next);
+    if (fileId && initialDriveShareRef.current?.fileId === fileId) return;
+    initialDriveShareRef.current = null;
+    directShareAttemptRef.current = null;
+    pendingSharedEditRef.current = false;
+    sharingCurrentBoardRef.current = false;
+    driveSharingRequestRef.current += 1;
+    setShowEditPermissionRequest(false);
+    setDriveSharing(EMPTY_DRIVE_SHARING);
+  }, [initialProtectedShare]);
+
   const cancelDriveRead = useCallback(() => {
     driveReadEpochRef.current += 1;
     driveReadControllerRef.current?.abort();
@@ -9461,7 +9500,7 @@ function App({ initialProtectedShare = null }) {
     try {
       await localSavePromiseRef.current.catch(() => undefined);
       await clearLocalMoodboardData();
-      setDriveSharing(EMPTY_DRIVE_SHARING);
+      commitWorkspaceRoute();
       driveTokenRef.current = null;
       driveRestoreAttemptRef.current = "";
       const clearedDriveState = saveDriveState(localStorage, {});
@@ -9497,7 +9536,7 @@ function App({ initialProtectedShare = null }) {
     } finally {
       setIsClearingLocalData(false);
     }
-  }, [announce, canUseFileSystemPicker, cancelDriveOperations, interfaceLocale, refreshLocalLibrarySummary, setBoardPrimaryStorage]);
+  }, [announce, canUseFileSystemPicker, cancelDriveOperations, commitWorkspaceRoute, interfaceLocale, refreshLocalLibrarySummary, setBoardPrimaryStorage]);
 
   const setCanvasBackgroundMode = useCallback((mode) => {
     setCanvasBackground((current) => changeCanvasBackgroundMode(current, mode));
@@ -10631,13 +10670,17 @@ function App({ initialProtectedShare = null }) {
     setShapeMenuOpen(false);
   };
 
-  const importBoardFile = useCallback(async (file, handle = null, { shouldCommit = () => true, broadcast = true, onCommit = null, preserveView = false } = {}) => {
+  const importBoardFile = useCallback(async (file, handle = null, { shouldCommit = () => true, broadcast = true, onCommit = null, preserveView = false, driveFileId = "", automatic = false } = {}) => {
     try {
       const parsedBoard = parseBoardFile(await file.text(), file.name || "");
       const imported = !onCommit && loadDriveState(localStorage).links[parsedBoard.id]
         ? createRecoveredMoodboard(parsedBoard, { label: "本機副本" }) : parsedBoard;
       if (!shouldCommit()) return null;
-      pushUndo(boardRef.current);
+      if (!automatic) commitWorkspaceRoute(driveFileId);
+      // The outgoing document has its own recovery checkpoint. Undo must never
+      // replace the active document with another file under the current link.
+      undoRef.current = [];
+      redoRef.current = [];
       boardRef.current = imported;
       writeSessionValue(TAB_BOARD_STORAGE_KEY, imported.id);
       setBoard(imported);
@@ -10671,7 +10714,7 @@ function App({ initialProtectedShare = null }) {
       announce(error.message || "Infinite Studio 檔案無法開啟。", "error");
       return null;
     }
-  }, [announce, canUseFileSystemPicker, persistBoardLocally, publishBoard, pushUndo, rememberRecentFile, setBoardPrimaryStorage]);
+  }, [announce, canUseFileSystemPicker, commitWorkspaceRoute, persistBoardLocally, publishBoard, rememberRecentFile, setBoardPrimaryStorage]);
 
   const localOpenRef = useRef(false);
   const [openingStage, setOpeningStage] = useState("");
@@ -10842,8 +10885,8 @@ function App({ initialProtectedShare = null }) {
           return null;
         }
       }
+      commitWorkspaceRoute(newBoard ? "" : driveSettings.links[next.id]?.fileId);
       setPendingLocalOpen(null);
-      setDriveSharing(EMPTY_DRIVE_SHARING);
       setDriveSession((current) => ({
         ...current,
         status: current.connected ? "ready" : current.status,
@@ -10897,7 +10940,7 @@ function App({ initialProtectedShare = null }) {
       setSwitchFailure(reason);
       return null;
     }
-  }, [announce, boardSnapshot, cancelDriveOperations, dirty, driveSettings.links, persistBoardLocally, refreshLocalLibrarySummary, rememberRecentFile, setBoardPrimaryStorage, storagePreferences]);
+  }, [announce, boardSnapshot, cancelDriveOperations, commitWorkspaceRoute, dirty, driveSettings.links, persistBoardLocally, refreshLocalLibrarySummary, rememberRecentFile, setBoardPrimaryStorage, storagePreferences]);
 
   // Conflicting versions must never replace the stored board with the same id.
   const openDriveCopy = useCallback(async (file) => {
@@ -10951,7 +10994,7 @@ function App({ initialProtectedShare = null }) {
 
   const createLocalMoodboard = useCallback(() => {
     const next = createBoard({ name: localizedDefaultBoardName(interfaceLocale) });
-    return activateLocalMoodboard(next, "已建立新的工作檔；原本的工作檔已安全保留。", { newBoard: true });
+    return activateLocalMoodboard(next, "已新增，原檔保留", { newBoard: true });
   }, [activateLocalMoodboard, interfaceLocale]);
 
   const currentDriveContentBytes = useMemo(
@@ -11488,7 +11531,7 @@ function App({ initialProtectedShare = null }) {
       const imported = await importBoardFile(
         new File([content], metadata.name, { type: "application/json" }),
         null,
-        { shouldCommit: readIsCurrent, broadcast: false, preserveView: automatic, onCommit: (openedBoard) => {
+        { shouldCommit: readIsCurrent, broadcast: false, preserveView: automatic, driveFileId: metadata.id, automatic, onCommit: (openedBoard) => {
       // Canvas, permissions and file identity change together, before any await.
       committed = true;
       driveReadPendingRef.current = null;
@@ -11758,7 +11801,9 @@ function App({ initialProtectedShare = null }) {
     setDriveSharing((current) => ({ ...current, status: "opening-shared-file", fileId: incoming.fileId, resourceKey: incoming.resourceKey, message: "正在開啟分享的工作檔…" }));
     const opened = await openGoogleDriveFile({ id: incoming.fileId, resourceKey: incoming.resourceKey, name: "分享的工作檔" }, { sharedLink: true });
     if (!opened) return false;
+    if (initialDriveShareRef.current !== incoming) return false;
     await refreshDriveSharing({ fileId: opened.metadata.id, resourceKey: opened.metadata.resourceKey || incoming.resourceKey });
+    if (initialDriveShareRef.current !== incoming) return false;
     // The URL remains shareable, but subsequent sharing actions must follow the
     // currently open board instead of this already-consumed incoming link.
     if (initialDriveShareRef.current === incoming) initialDriveShareRef.current = null;
@@ -11811,6 +11856,7 @@ function App({ initialProtectedShare = null }) {
         expectedFileId: incoming.fileId,
         expectedResourceKey: incoming.resourceKey,
       });
+      if (initialDriveShareRef.current !== incoming) return false;
       if (selection.status === "cancelled") {
         setDriveSharing((current) => ({
           ...current,
@@ -11826,10 +11872,12 @@ function App({ initialProtectedShare = null }) {
       }));
       const opened = await openGoogleDriveFile(selection.file, { sharedLink: true });
       if (!opened) return false;
+      if (initialDriveShareRef.current !== incoming) return false;
       const refreshed = await refreshDriveSharing({
         fileId: opened.metadata.id,
         resourceKey: opened.metadata.resourceKey || selection.file.resourceKey || incoming.resourceKey,
       });
+      if (initialDriveShareRef.current !== incoming) return false;
       // A successful Picker open consumes the incoming link just as a direct
       // open does; later sharing actions must refer to the active board.
       if (initialDriveShareRef.current === incoming) initialDriveShareRef.current = null;
@@ -11837,6 +11885,7 @@ function App({ initialProtectedShare = null }) {
       promptForPendingSharedEdit(driveFileRole(opened.metadata));
       return refreshed;
     } catch (error) {
+      if (initialDriveShareRef.current !== incoming) return false;
       const status = error?.code === "drive/picker-unconfigured"
         ? "picker-unconfigured"
         : String(error?.code || "").startsWith("drive/picker-")
@@ -15894,6 +15943,9 @@ function DriveSharingPreview({ initialMode }) {
   const [mode, setMode] = useState(initialMode);
   const [linkEnabled, setLinkEnabled] = useState(false);
   const [previewMemberRemoved, setPreviewMemberRemoved] = useState(false);
+  const [invitedMember, setInvitedMember] = useState(null);
+  const [readbackFailed, setReadbackFailed] = useState(false);
+  const invitePreview = mode === "owner-invite" || mode === "owner-invite-retry";
   const [closed, setClosed] = useState(false);
   const [feedback, setFeedback] = useState("");
   const fileId = "preview_shared_file_123456";
@@ -15901,7 +15953,7 @@ function DriveSharingPreview({ initialMode }) {
   const editor = mode === "editor";
   const denied = mode === "denied";
   const pickerError = mode === "picker-error";
-  const refreshError = mode === "permission-refresh-error";
+  const refreshError = mode === "permission-refresh-error" || readbackFailed;
   const sharing = {
     ...EMPTY_DRIVE_SHARING,
     status: denied ? "shared-file-denied" : pickerError ? "picker-error" : refreshError ? "error" : "ready",
@@ -15914,7 +15966,7 @@ function DriveSharingPreview({ initialMode }) {
     canShare: owner,
     permissionsVisible: owner,
     generalAccess: { enabled: mode === "owner-link" || mode === "owner-editor-link" || linkEnabled, role: mode === "owner-editor-link" ? "editor" : "viewer" },
-    members: owner ? [{ id: "preview_owner", name: "檔案擁有者", emailAddress: "owner@example.com", appRole: "owner" }, ...((mode === "owner-role-failure" || mode.startsWith("owner-remove-")) && !previewMemberRemoved ? [{ id: "preview_member", name: "測試成員", emailAddress: "member@example.com", appRole: "viewer" }] : [])] : [],
+    members: owner ? [{ id: "preview_owner", name: "檔案擁有者", emailAddress: "owner@example.com", appRole: "owner" }, ...(invitePreview && invitedMember ? [invitedMember] : []), ...((mode === "owner-role-failure" || mode.startsWith("owner-remove-")) && !previewMemberRemoved ? [{ id: "preview_member", name: "測試成員", emailAddress: "member@example.com", appRole: "viewer" }] : [])] : [],
     message: denied ? "請先選取這份檔案，讓 Infinite Studio 取得單檔存取權。若找不到檔案或仍無法開啟，請確認 Google 帳號並向擁有者申請存取權。"
       : pickerError ? "Google 檔案選擇器等待逾時；沒有開啟任何內容。" : refreshError ? DRIVE_PERMISSION_REFRESH_MESSAGE : "介面預覽：未讀取或修改任何真實檔案。",
   };
@@ -15928,19 +15980,37 @@ function DriveSharingPreview({ initialMode }) {
         onConnectDrive={previewAction}
         onAuthorizeIncomingDriveFile={previewAction}
         onSaveToDrive={previewAction}
-        onRefresh={previewAction}
+        onRefresh={() => {
+          if (!invitePreview) return previewAction();
+          setReadbackFailed(false);
+          return true;
+        }}
         onCopyLink={previewAction}
-        onInviteMember={previewAction}
-        onSetMemberRole={async () => ({ message: "請先重新連結 Google Drive，再變更權限。" })}
+        onInviteMember={async (address, appRole) => {
+          if (!invitePreview) return previewAction();
+          setInvitedMember({ id: "preview_invited", name: "測試成員", emailAddress: address, appRole });
+          if (mode === "owner-invite-retry") {
+            setReadbackFailed(true);
+            return { message: "邀請已送至 Google Drive，但無法確認最新權限；請先重新整理權限。" };
+          }
+          return true;
+        }}
+        onSetMemberRole={async (id, appRole) => {
+          if (!invitePreview || id !== invitedMember?.id) return { message: "請先重新連結 Google Drive，再變更權限。" };
+          setInvitedMember({ ...invitedMember, appRole });
+          return true;
+        }}
         onRemoveMember={async () => { if (mode === "owner-remove-cancel") return { cancelled: true }; if (mode === "owner-remove-success") { setPreviewMemberRemoved(true); return true; } return { message: "請先重新連結 Google Drive，再移除成員。" }; }}
         onSetGeneralAccess={async enabled => { setLinkEnabled(enabled); setMode(enabled ? "owner-link" : "owner-restricted"); setFeedback("預覽已切換；未修改 Google Drive 權限。"); return true; }}
         onClose={() => setClosed(true)}
       /> : null}
       <div className="sharing-preview-controls">
-        <label>預覽狀態<select aria-label="分享預覽狀態" value={mode} onChange={event => { setMode(event.target.value); setLinkEnabled(false); setPreviewMemberRemoved(false); setClosed(false); setFeedback(""); }}>
+        <label>預覽狀態<select aria-label="分享預覽狀態" value={mode} onChange={event => { setMode(event.target.value); setLinkEnabled(false); setPreviewMemberRemoved(false); setInvitedMember(null); setReadbackFailed(false); setClosed(false); setFeedback(""); }}>
           <option value="owner-restricted">擁有者：受限連結</option>
           <option value="owner-link">擁有者：連結可檢視</option>
           <option value="owner-editor-link">擁有者：連結可編輯</option>
+          <option value="owner-invite">擁有者：邀請後變更權限</option>
+          <option value="owner-invite-retry">擁有者：邀請後重新讀取權限</option>
           <option value="owner-role-failure">擁有者：成員權限更新失敗</option>
           <option value="owner-remove-failure">擁有者：移除成員失敗</option>
           <option value="owner-remove-cancel">擁有者：取消移除成員</option>

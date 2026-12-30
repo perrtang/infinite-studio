@@ -1,6 +1,20 @@
 export const DRIVE_SHARE_FILE_PARAM = "driveFile";
 export const DRIVE_SHARE_RESOURCE_KEY_PARAM = "resourceKey";
 
+// A share URL names a particular Drive file, never the board id inside its JSON.
+// Switching away must not expose a replacement file's id (including locked links).
+export function workspaceUrlAfterSwitch(href, nextFileId = "", unlockedFileId = "") {
+  const url = new URL(href);
+  const params = url.searchParams;
+  if (!params.has("lockedShare") && !params.has(DRIVE_SHARE_FILE_PARAM)) return href;
+  const current = params.has("lockedShare") ? unlockedFileId : params.get(DRIVE_SHARE_FILE_PARAM);
+  if (nextFileId && nextFileId === current) return href;
+  for (const key of [DRIVE_SHARE_FILE_PARAM, DRIVE_SHARE_RESOURCE_KEY_PARAM, "lockedShare", "sharedEdit", "requestEdit", "collab"]) {
+    params.delete(key);
+  }
+  return url.href;
+}
+
 export function normalizeDriveFileId(value) {
   const candidate = String(value || "").trim();
   return /^[A-Za-z0-9_-]{10,200}$/.test(candidate) ? candidate : "";

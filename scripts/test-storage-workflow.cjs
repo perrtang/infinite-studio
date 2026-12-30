@@ -31,6 +31,8 @@ window.__storageQA = {
     await persistBoardLocally(next);
   },
   edit: (name) => applyBoard((s) => ({ ...s, name })),
+  history: () => [undoRef.current.length, redoRef.current.length],
+  create: createLocalMoodboard,
   save: saveBoardToGoogleDrive,
   expireToken: () => { driveTokenRef.current = null; },
   open: () => openGoogleDriveFile(window.__driveMock.metadata),
@@ -158,6 +160,26 @@ export const uploadGoogleDriveMoodboard = async (token, options) => {
     assert.equal(await page.locator('.topbar-save-button').getAttribute('aria-label'), '更新至雲端');
     await page.screenshot({ path: out + '/desktop-workspace.png' });
 
+    const outgoingShare = await page.evaluate(() => {
+      const url = new URL(location.href);
+      url.searchParams.set('driveFile', 'outgoing_file_057');
+      url.searchParams.set('resourceKey', 'old_resource');
+      url.searchParams.set('sharedEdit', '1');
+      url.searchParams.set('requestEdit', '1');
+      url.hash = 'keep-panel';
+      history.replaceState(history.state, '', url.href);
+      return location.href;
+    });
+    await page.evaluate(() => window.__storageQA.create());
+    const newId = (await state()).board.id;
+    assert.notEqual(newId, 'qa-board');
+    assert.equal(new URL(page.url()).search, '?authPreview=signed-in');
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => window.__storageQA?.hydrated);
+    assert.equal((await state()).board.id, newId);
+    await seed();
+    await page.evaluate((href) => history.replaceState(history.state, '', href), outgoingShare);
+    record('New document detaches the shared URL and survives reload in its original tab');
     // A cloud variant with the same internal board ID must open as a separate board.
     const compare = page.getByRole('button', { name: '開啟雲端副本', exact: true });
     const showVariants = () => page.evaluate(() => window.__storageQA.showVariants());
@@ -170,6 +192,7 @@ export const uploadGoogleDriveMoodboard = async (token, options) => {
     await page.getByRole('dialog').waitFor({ state: 'detached' });
     assert.equal(await page.evaluate(() => window.__driveMock.signal.aborted), true);
     assert.equal(await page.evaluate(() => window.__driveMock.resourceKey), 'mock-resource');
+    assert.equal(page.url(), outgoingShare, 'cancelling must not discard the share link');
     await showVariants();
     await release('download');
     await page.evaluate(() => new Promise(requestAnimationFrame));
@@ -183,6 +206,7 @@ export const uploadGoogleDriveMoodboard = async (token, options) => {
     await page.getByText(/無法儲存雲端副本/).waitFor({timeout:5000});
     assert.equal((await state()).board.id, 'qa-board');
     assert.equal(await recents(), originalRecent);
+    assert.equal(page.url(), outgoingShare, 'failed copy must leave the original link intact');
     assert.equal(await page.locator('.toast-success').count(), 0);
     await page.evaluate(() => { window.__driveMock.copyFailure = false; });
     record('Failed copy storage leaves the outgoing canvas, recents and original Drive file intact and supports retry');
@@ -195,6 +219,8 @@ export const uploadGoogleDriveMoodboard = async (token, options) => {
     await compare.click();
     await page.getByRole('dialog').waitFor({ state: 'detached', timeout: 5000 });
     const openedCopy = await state();
+    assert.equal(new URL(page.url()).search, '?authPreview=signed-in');
+    assert.equal(new URL(page.url()).hash, '#keep-panel');
     assert.notEqual(openedCopy.board.id, 'qa-board');
     assert.match(openedCopy.board.name, /雲端內容.*雲端副本/);
     assert.equal(openedCopy.links[openedCopy.board.id], undefined);
@@ -412,7 +438,14 @@ export const uploadGoogleDriveMoodboard = async (token, options) => {
     record('Closing the file dialog cancels its pending read');
 
     await seed();
+    await page.evaluate(() => {
+      history.replaceState(history.state, '', '?authPreview=signed-in&driveFile=older_share_057&sharedEdit=1');
+      window.__storageQA.edit('編輯中的 Moodboard');
+    });
+    assert((await page.evaluate(() => window.__storageQA.history()))[0] > 0);
     await page.evaluate(() => window.__storageQA.open());
+    assert.equal(new URL(page.url()).search, '?authPreview=signed-in');
+    assert.deepEqual(await page.evaluate(() => window.__storageQA.history()), [0, 0]);
     await page.getByRole('button', { name: '主選單', exact: true }).click();
     await page.getByText('版本紀錄', { exact: true }).first().click();
     await page.getByRole('button', { name: '復原載入前內容', exact: true }).waitFor();
