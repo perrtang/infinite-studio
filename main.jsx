@@ -5805,10 +5805,10 @@ function AuthGate({
             </button>
           ))}
         </div>
-        <div className="auth-gate-brand" aria-hidden="true"><StudioWordmark /></div>
+        <div className="auth-gate-brand" aria-hidden="true"><StudioWordmark layout="vertical" /></div>
         <div className="auth-gate-heading">
           <span className="auth-gate-kicker">PETFASHION FREE CREATIVE TOOL</span>
-          <h1 id="auth-gate-title">{featureCopy.title}</h1>
+          <h1 tabIndex={-1} data-modal-initial-focus id="auth-gate-title">{featureCopy.title}</h1>
           <p id="auth-gate-description">{featureCopy.description}</p>
         </div>
 
@@ -7743,8 +7743,15 @@ function ExportDownloadModal({ downloads, canPickDirectory, isExporting, onExpor
   );
 }
 
-function StudioWordmark() {
-  return <img className="brand-wordmark" width="1135" height="100" src={`${import.meta.env.BASE_URL}brand/infinite-studio-b3.svg`} alt="" />;
+const studioMarks = {
+  horizontal: ["INFINITE-Studio-horizontal.svg", 1444, 134],
+  vertical: ["INFINITE-Studio-vertical.svg", 1122, 432],
+  wordmark: ["infinite-studio-b3.svg", 1135, 100],
+};
+
+function StudioWordmark({ layout = "wordmark" }) {
+  const [file, width, height] = studioMarks[layout];
+  return <img className="brand-wordmark" width={width} height={height} src={`${import.meta.env.BASE_URL}brand/${file}`} alt="" />;
 }
 
 function StartupSequence({ onComplete }) {
@@ -7778,7 +7785,7 @@ function StartupSequence({ onComplete }) {
 
       <div className="startup-core">
         <span className="startup-eyebrow">PETFASHION CREATIVE SYSTEM</span>
-        <h1 id="startup-title" aria-label="Infinite Studio"><StudioWordmark /></h1>
+        <h1 id="startup-title" aria-label="Infinite Studio"><StudioWordmark layout="vertical" /></h1>
         <div className="startup-progress" aria-hidden="true">
           {Array.from({ length: 8 }, (_, index) => <i key={index} />)}
         </div>
@@ -15017,7 +15024,7 @@ function App({ initialProtectedShare = null }) {
       <header className="app-topbar" aria-hidden={isBooting || focusMode || undefined} inert={isBooting || focusMode ? true : undefined}>
         <div className="topbar-primary">
           <div className="brand-block" role="img" aria-label="Infinite Studio" title="Infinite Studio｜PETFASHION 創意工具">
-            <StudioWordmark />
+            <StudioWordmark layout="horizontal" />
           </div>
           <span className="topbar-app-version" aria-label={`Infinite Studio 應用程式版本 ${APP_VERSION}`}>v{APP_VERSION}</span>
         </div>

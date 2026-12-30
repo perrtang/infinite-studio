@@ -1,9 +1,9 @@
 {
   "product": "Infinite Studio",
   "channel": "stable",
-  "version": "0.57.0",
+  "version": "0.57.1",
   "releasedAt": "2026-12-30",
-  "summary": "工作區重新編排，簡化選單、圖層與輸出操作，改善窄螢幕與鍵盤導航。",
-  "notesUrl": "release-notes/v0.57.0.html",
+  "summary": "工具列採用橫式 INFINITE Studio 標誌，載入與登入畫面改用直式標誌，改善開場轉場與窄螢幕對齊。",
+  "notesUrl": "release-notes/v0.57.1.html",
   "url": "https://infinite.petfashion.tw/"
 }

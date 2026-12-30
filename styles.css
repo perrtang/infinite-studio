@@ -122,38 +122,6 @@ button:disabled {
   z-index: 300;
 }
 
-.startup-sequence::before,
-.startup-sequence::after {
-  content: "";
-  pointer-events: none;
-  position: absolute;
-}
-
-.startup-sequence::before {
-  background: linear-gradient(90deg, transparent, rgb(var(--accent-rgb) / 0.72), transparent);
-  height: 1px;
-  left: calc(50% - 104px);
-  opacity: 0;
-  top: 50%;
-  width: 208px;
-  animation:
-    startup-core-axis 720ms 620ms ease-out both,
-    startup-prelude-out 420ms 1.62s ease-in forwards;
-}
-
-.startup-sequence::after {
-  border: 1px solid rgb(var(--accent-rgb) / 0.38);
-  height: 196px;
-  left: 50%;
-  opacity: 0;
-  top: 50%;
-  transform: translate(-50%, -50%) rotate(45deg) scale(0.72);
-  width: 196px;
-  animation:
-    startup-core-frame 780ms 670ms cubic-bezier(0.2, 0.8, 0.2, 1) both,
-    startup-prelude-out 420ms 1.68s ease-in forwards;
-}
-
 .startup-grid {
   background-image:
     radial-gradient(circle at 50% 50%, rgb(var(--accent-rgb) / 0.18), transparent 34%),
@@ -197,16 +165,16 @@ button:disabled {
 .startup-frame-top {
   animation:
     startup-frame-x 620ms 60ms ease-out both,
-    startup-geometry-out 680ms 1.86s ease-in forwards;
+    startup-prelude-out 300ms 1.52s ease-in forwards;
   top: 22px;
   transform-origin: left;
 }
 
 .startup-frame-bottom {
   animation:
-    startup-frame-x 620ms 170ms ease-out both,
-    startup-geometry-out 680ms 1.92s ease-in forwards;
-  bottom: 22px;
+    startup-frame-x 620ms 60ms ease-out both,
+    startup-prelude-out 300ms 1.52s ease-in forwards;
+  bottom: 7px;
   transform-origin: right;
 }
 
@@ -221,15 +189,15 @@ button:disabled {
 .startup-frame-left {
   animation:
     startup-frame-y 620ms 280ms ease-out both,
-    startup-geometry-out 680ms 1.98s ease-in forwards;
+    startup-prelude-out 300ms 1.52s ease-in forwards;
   left: 22px;
   transform-origin: bottom;
 }
 
 .startup-frame-right {
   animation:
-    startup-frame-y 620ms 390ms ease-out both,
-    startup-geometry-out 680ms 2.04s ease-in forwards;
+    startup-frame-y 620ms 280ms ease-out both,
+    startup-prelude-out 300ms 1.52s ease-in forwards;
   right: 22px;
   transform-origin: top;
 }
@@ -246,7 +214,7 @@ button:disabled {
 
 .startup-rail-top,
 .startup-rail-bottom {
-  height: max(0px, 50% - 84px);
+  height: max(0px, 50% - 155px);
   left: 50%;
   transform: scaleY(0);
   width: 1px;
@@ -254,8 +222,8 @@ button:disabled {
 
 .startup-rail-top {
   animation:
-    startup-rail-y 660ms 360ms cubic-bezier(0.7, 0, 0.3, 1) both,
-    startup-geometry-out 620ms 1.82s ease-in forwards;
+    startup-rail-y 620ms 360ms cubic-bezier(0.7, 0, 0.3, 1) both,
+    startup-prelude-out 300ms 1.52s ease-in forwards;
   top: 0;
   transform-origin: top;
 }
@@ -267,9 +235,10 @@ button:disabled {
 
 .startup-rail-bottom {
   animation:
-    startup-rail-y 660ms 470ms cubic-bezier(0.7, 0, 0.3, 1) both,
-    startup-geometry-out 620ms 1.88s ease-in forwards;
-  bottom: 0;
+    startup-rail-y 620ms 360ms cubic-bezier(0.7, 0, 0.3, 1) both,
+    startup-prelude-out 300ms 1.52s ease-in forwards;
+  bottom: 84px;
+  height: max(0px, 50% - 239px);
   transform-origin: bottom;
 }
 
@@ -283,13 +252,13 @@ button:disabled {
   height: 1px;
   top: 50%;
   transform: scaleX(0);
-  width: max(0px, 50% - min(200px, 44vw));
+  width: max(0px, 50% - min(248px, 45vw));
 }
 
 .startup-rail-left {
   animation:
-    startup-rail-x 660ms 580ms cubic-bezier(0.7, 0, 0.3, 1) both,
-    startup-geometry-out 620ms 1.94s ease-in forwards;
+    startup-rail-x 620ms 580ms cubic-bezier(0.7, 0, 0.3, 1) both,
+    startup-prelude-out 300ms 1.52s ease-in forwards;
   left: 0;
   transform-origin: left;
 }
@@ -301,8 +270,8 @@ button:disabled {
 
 .startup-rail-right {
   animation:
-    startup-rail-x 660ms 690ms cubic-bezier(0.7, 0, 0.3, 1) both,
-    startup-geometry-out 620ms 2s ease-in forwards;
+    startup-rail-x 620ms 580ms cubic-bezier(0.7, 0, 0.3, 1) both,
+    startup-prelude-out 300ms 1.52s ease-in forwards;
   right: 0;
   transform-origin: right;
 }
@@ -516,17 +485,6 @@ button:disabled {
   100% { opacity: 0; transform: translateY(118vh); }
 }
 
-@keyframes startup-core-axis {
-  0% { opacity: 0; transform: scaleX(0); }
-  55% { opacity: 1; }
-  100% { opacity: 0.78; transform: scaleX(1); }
-}
-
-@keyframes startup-core-frame {
-  from { opacity: 0; transform: translate(-50%, -50%) rotate(35deg) scale(0.72); }
-  to { opacity: 0.46; transform: translate(-50%, -50%) rotate(45deg) scale(1); }
-}
-
 @keyframes startup-core-lock {
   0% { opacity: 0; filter: blur(9px); transform: scale(0.84); }
   65% { opacity: 1; filter: blur(0); transform: scale(1.025); }
@@ -691,6 +649,7 @@ button:disabled {
 .brand-name { font-size: calc(16px + var(--ui-font-offset, 0px)); font-weight: 700; letter-spacing: .025em; line-height: 1; white-space: nowrap; }
 .brand-name span { font-weight: 500; letter-spacing: 0; }
 .topbar-app-version {
+  margin-bottom: 2px;
   flex: none;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
@@ -702,15 +661,21 @@ button:disabled {
 .brand-wordmark {
   display: block;
   flex: none;
-  width: var(--wordmark-width, 182px);
+  width: var(--wordmark-width, 232px);
   max-width: 100%;
   height: auto;
   filter: brightness(0) invert(1);
 }
 [data-interface-mode="light"] .brand-wordmark { filter: none; }
-.startup-core #startup-title { --wordmark-width: min(350px, 78vw); margin-inline: auto; }
+.startup-core #startup-title { width: min(314px, 72vw, 47vh); --wordmark-width: 100%; margin: 8px auto 28px; }
 .public-share-brand { --wordmark-width: clamp(128px, 38vw, 170px); }
-.auth-gate-brand { --wordmark-width: min(226px, 65vw); }
+@media (max-height: 480px) {
+  .startup-rail-top, .startup-rail-bottom { display: none; }
+  .startup-core { margin-bottom: 48px; }
+  .startup-core #startup-title { margin: 0 auto 12px; width: min(214px, 50vh); }
+  .startup-core p { margin-top: 6px; }
+  .startup-sequence .startup-skip { bottom: 8px; }
+}
 .moodboard-app[data-interface-mode="light"] { --canvas-default-text: #171717; }
 
 .topbar-primary,
@@ -767,8 +732,9 @@ button:disabled {
 @media (max-width: 620px) {
   .app-topbar .brand-name, .app-topbar .topbar-cloud-status { display: none; }
   .app-topbar .topbar-primary { gap: 6px; }
+  .topbar-app-version { margin-bottom: 1px; }
   .moodboard-app .app-topbar { grid-template-columns: auto minmax(0, 1fr); }
-  .app-topbar .topbar-primary { grid-row: 1; --wordmark-width: clamp(116px, 32vw, 158px); }
+  .app-topbar .topbar-primary { grid-row: 1; --wordmark-width: clamp(128px, 39vw, 194px); }
   .app-topbar .board-title-field { grid-column: 2; min-width: 0; }
   .app-topbar .board-title-field input { text-align: right; }
   .app-topbar .topbar-secondary { grid-column: 1 / -1; width: 100%; justify-content: flex-end; }
@@ -780,6 +746,7 @@ button:disabled {
 }
 
 @media (max-width: 360px) {
+  .app-topbar .topbar-app-version { display: none; }
   .app-topbar .topbar-save-button { font-size: 11px; gap: 4px; padding: 0 4px; }
 }
 
@@ -5804,6 +5771,8 @@ button:disabled {
 }
 
 .auth-gate-panel {
+  margin-block: auto;
+  min-width: 0;
   background: color-mix(in srgb, var(--modal-bg) 96%, transparent);
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -5855,7 +5824,9 @@ button:disabled {
   display: flex;
   gap: 8px;
   min-height: 34px;
-  padding-right: 164px;
+  justify-content: center;
+  padding: 30px 0 6px;
+  --wordmark-width: min(214px, 62vw);
 }
 
 .auth-gate-brand > span {
@@ -5869,7 +5840,10 @@ button:disabled {
   font-size: calc(13px + var(--ui-font-offset, 0px));
 }
 
+#auth-gate-title:focus { outline: none; }
+
 .auth-gate-heading {
+  text-align: center;
   display: grid;
   gap: 7px;
 }
@@ -10553,11 +10527,6 @@ button.status-label:hover {
 }
 
 @media (max-width: 620px) {
-  .startup-sequence::after {
-    height: 150px;
-    width: 150px;
-  }
-
   .startup-emblem {
     font-size: calc(62px + var(--ui-font-offset, 0px));
     height: 52px;
@@ -10612,7 +10581,8 @@ button.status-label:hover {
 
   .auth-gate-brand {
     min-height: 44px;
-    padding-right: 0;
+    padding: 0 0 4px;
+    --wordmark-width: min(180px, 60vw);
   }
 
   .auth-gate-account {
