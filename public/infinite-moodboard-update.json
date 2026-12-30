@@ -1,9 +1,9 @@
 {
   "product": "Infinite Studio",
   "channel": "stable",
-  "version": "0.57.1",
-  "releasedAt": "2026-12-30",
-  "summary": "工具列採用橫式 INFINITE Studio 標誌，載入與登入畫面改用直式標誌，改善開場轉場與窄螢幕對齊。",
-  "notesUrl": "release-notes/v0.57.1.html",
+  "version": "0.57.2",
+  "releasedAt": "2026-12-31",
+  "summary": "瀏覽器分頁改用新版 ∞ 圖示，配合深淺模式切換顏色。",
+  "notesUrl": "release-notes/v0.57.2.html",
   "url": "https://infinite.petfashion.tw/"
 }

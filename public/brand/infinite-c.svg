@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -64 256 256" fill="currentColor" fill-rule="evenodd">
+  <title>INFINITE</title>
+  <style>
+    svg { color: #141414; }
+    @media (prefers-color-scheme: dark) { svg { color: #fafafa; } }
+  </style>
+  <path d="M0 81 C0 40 40 2 78 2 C136 2 147 100 190 100 C212 100 235 73 235 51 C235 36 225 28 210 28 C192 28 173 40 155 59 L142 39 C160 19 185 2 211 2 C240 2 256 20 256 47 C256 88 216 126 178 126 C120 126 109 28 66 28 C44 28 21 55 21 77 C21 92 31 100 46 100 C64 100 83 88 101 69 L114 89 C96 109 71 126 45 126 C16 126 0 108 0 81Z"/>
+</svg>
